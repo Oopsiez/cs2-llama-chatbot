@@ -28,6 +28,8 @@ from .config import CheatCheckSettings
 STEAM_API = "https://api.steampowered.com"
 LEETIFY_API = "https://api-public.cs-prod.leetify.com"
 FACEIT_API = "https://open.faceit.com/data/v4"
+CSREP_API = "https://csrep.gg/api"
+CSREP_CHEAT_BANS = {"VAC", "GAME", "OVERWATCH", "AUTOFLAG", "CHEATING"}
 CS2_APP_ID = 730
 STEAM64_BASE = 76561197960265728
 # Leetify's developer guidelines allow caching responses for at most 8 hours.
@@ -363,6 +365,50 @@ async def check_faceit(
     return result
 
 
+async def check_csrep(
+    client: httpx.AsyncClient, settings: CheatCheckSettings, steam_ids: list[str]
+) -> dict[str, SourceResult]:
+    """CSRep's 0-100 Trust Score, its autoflag and the cheating bans it records, all ten at once."""
+    key = settings.csrep_api_key.strip()
+    if not key:
+        return {sid: SourceResult("CSRep", False, note="no CSRep API key") for sid in steam_ids}
+    response = await client.get(
+        f"{CSREP_API}/players", params={"ids": ",".join(steam_ids)}, headers={"X-API-Key": key}
+    )
+    response.raise_for_status()
+    body = response.json()
+    if isinstance(body, dict) and body.get("status") == "ERROR":
+        raise ValueError(str(body.get("message") or "CSRep error"))
+    players = body.get("result") if isinstance(body, dict) else body
+    found = {str(p.get("id")): p for p in players or [] if isinstance(p, dict)}
+    results: dict[str, SourceResult] = {}
+    for sid in steam_ids:
+        player = found.get(sid)
+        if player is None:
+            results[sid] = SourceResult("CSRep", False, note="not on CSRep")
+            continue
+        result = SourceResult("CSRep", True)
+        for ban in player.get("bans") or []:
+            kind, source = str(ban.get("type") or "").upper(), str(ban.get("source") or "").upper()
+            if ban.get("deleted_at") or kind not in CSREP_CHEAT_BANS:
+                continue
+            if source == "STEAM" and settings.use_steam:
+                continue  # already Steam's vote
+            result.reasons.append(f"{source.title() if source != 'CSREP' else 'CSRep'} {kind.lower()} ban")
+        if player.get("autoflag"):
+            result.reasons.append("CSRep autoflag")
+        trust = (player.get("reputation") or {}).get("trust_score")
+        if trust is not None and float(trust) <= settings.csrep_trust_at_most:
+            result.reasons.append(f"CSRep Trust {round(float(trust))}")
+        elif trust is None and not result.reasons:
+            result.has_data = False
+            result.note = "no CSRep Trust Score yet"
+        result.reasons = list(dict.fromkeys(result.reasons))
+        result.flagged = bool(result.reasons)
+        results[sid] = result
+    return results
+
+
 def _failed(source: str, exc: Exception) -> SourceResult:
     detail = (
         f"HTTP {exc.response.status_code}" if isinstance(exc, httpx.HTTPStatusError) else type(exc).__name__
@@ -395,6 +441,7 @@ class CheatChecker:
             ("Steam", settings.use_steam),
             ("Leetify", settings.use_leetify),
             ("FACEIT", settings.use_faceit),
+            ("CSRep", settings.use_csrep),
         ]
         return [name for name, on in wanted if on]
 
@@ -437,6 +484,13 @@ class CheatChecker:
                 steam = {sid: _failed("Steam", exc) for sid in steam_ids}
             for sid in steam_ids:
                 results[sid].append(steam[sid])
+        if settings.use_csrep:
+            try:
+                csrep = await check_csrep(client, settings, steam_ids)
+            except (httpx.HTTPError, ValueError) as exc:
+                csrep = {sid: _failed("CSRep", exc) for sid in steam_ids}
+            for sid in steam_ids:
+                results[sid].append(csrep[sid])
         for source, check, on in (
             ("Leetify", check_leetify, settings.use_leetify),
             ("FACEIT", check_faceit, settings.use_faceit),

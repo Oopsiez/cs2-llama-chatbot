@@ -152,9 +152,10 @@ your own account, and looks everyone else up on:
 - **Steam** - VAC and game bans, account age, CS2 hours (free Steam Web API key)
 - **Leetify** - Aim, Time to Damage, Head Accuracy and the bans it knows of (key optional; Data Provided by Leetify)
 - **FACEIT** - cheating bans on the linked account (free FACEIT API key)
+- **CSRep** - its 0-100 Trust Score, autoflag and the cheating bans it records (API key from csrep.gg)
 
 Each source is one vote, and the list goes to all chat one line per player, e.g.
-`bob: cheating per 2/3 sources (VAC ban 40d ago, Leetify Aim 98)`. It is posted when someone types
+`bob: cheating per 3/4 sources (VAC ban 40d ago, Leetify Aim 98, CSRep Trust 12)`. It is posted when someone types
 `!cheaters`, from **Post list in all chat**, or on its own once per match with **Auto-post**.
 **Check players** shows who was found and what each source said without posting anything.
 A flag from a stat site is not proof that someone cheats.

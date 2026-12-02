@@ -658,7 +658,7 @@
 
     <div class="panel" data-panel="cheaters">
       <details class="help"><summary title="What this does">?</summary><p class="note">
-        Looks every other player in the match up on Steam, Leetify and FACEIT and types one all-chat
+        Looks every other player in the match up on Steam, Leetify, FACEIT and CSRep and types one all-chat
         line per player saying how many sources flagged them. Your own account is never looked up.
         Players come from CS2's <code>status_json</code> / <code>status</code> output and from Game
         State Integration; if Valve's server leaves Steam IDs out, use Check players to see who was
@@ -672,6 +672,7 @@
         <label class="check"><input type="checkbox" id="cheat-use-steam" /><span>Steam (bans, account age, hours)</span></label>
         <label class="check"><input type="checkbox" id="cheat-use-leetify" /><span>Leetify (stats, bans)</span></label>
         <label class="check"><input type="checkbox" id="cheat-use-faceit" /><span>FACEIT (cheating bans)</span></label>
+        <label class="check"><input type="checkbox" id="cheat-use-csrep" /><span>CSRep (Trust Score, autoflag, bans)</span></label>
       </div>
       <label>Steam Web API key <span class="hint">free at steamcommunity.com/dev/apikey</span>
         <input type="password" id="cheat-steam-key" autocomplete="off" />
@@ -682,14 +683,18 @@
       <label>FACEIT API key <span class="hint">free server-side key at developers.faceit.com</span>
         <input type="password" id="cheat-faceit-key" autocomplete="off" />
       </label>
+      <label>CSRep API key <span class="hint">sign in with Steam at csrep.gg, then csrep.gg/docs</span>
+        <input type="password" id="cheat-csrep-key" autocomplete="off" />
+      </label>
       <div class="row">
-        <label>Sources needed to say "cheating"<input type="number" id="cheat-min-sources" min="1" max="3" /></label>
+        <label>Sources needed to say "cheating"<input type="number" id="cheat-min-sources" min="1" max="4" /></label>
         <label>Ask CS2 who is playing every (seconds)<input type="number" id="cheat-probe" min="0" step="5" /></label>
       </div>
       <div class="row">
         <label>Leetify Aim at least<input type="number" id="cheat-aim" min="0" max="100" /></label>
         <label>Leetify Time to Damage at most (ms)<input type="number" id="cheat-ttd" min="0" /></label>
         <label>Leetify Head Accuracy at least (%)<input type="number" id="cheat-head" min="0" max="100" /></label>
+        <label>CSRep Trust Score at most (0-100)<input type="number" id="cheat-trust" min="0" max="100" /></label>
       </div>
       <div class="row">
         <label>New account: younger than (days)<input type="number" id="cheat-new-days" min="0" /></label>

@@ -299,9 +299,11 @@ class CheatCheckSettings(BaseModel):
     use_steam: bool = True
     use_leetify: bool = True
     use_faceit: bool = True
+    use_csrep: bool = True
     steam_api_key: str = ""
     leetify_api_key: str = ""  # optional; without it Leetify rate-limits harder
     faceit_api_key: str = ""
+    csrep_api_key: str = ""
     min_sources: int = 2
     only_flagged: bool = False  # leave clean players out of the list
     probe_seconds: float = 60.0  # how often to ask CS2 who is in the match; 0 -> only on demand
@@ -312,6 +314,7 @@ class CheatCheckSettings(BaseModel):
     leetify_aim_at_least: float = 95.0
     leetify_reaction_ms_at_most: float = 400.0
     leetify_headshot_at_least: float = 35.0
+    csrep_trust_at_most: float = 30.0
 
 
 class GSISettings(BaseModel):

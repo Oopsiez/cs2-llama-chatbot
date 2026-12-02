@@ -142,6 +142,26 @@ def _fake_sites(request: httpx.Request) -> httpx.Response:
                 "stats": {"reaction_time_ms": 600},
             },
         )
+    if "csrep" in url:
+        assert request.headers["X-API-Key"] == "c"
+        return httpx.Response(
+            200,
+            json={
+                "status": "OK",
+                "result": [
+                    {
+                        "id": BANNED,
+                        "reputation": {"trust_score": 12},
+                        "autoflag": {"id": "a"},
+                        "bans": [
+                            {"source": "STEAM", "type": "VAC"},
+                            {"source": "CSREP", "type": "OVERWATCH"},
+                        ],
+                    },
+                    {"id": CLEAN, "reputation": {"trust_score": 91}, "bans": []},
+                ],
+            },
+        )
     if url.endswith("/bans"):
         return httpx.Response(200, json={"items": [{"reason": "cheating"}]})
     if "faceit" in url:
@@ -160,7 +180,7 @@ async def test_scan_asks_every_source_and_never_about_me():
         return _fake_sites(request)
 
     checker = CheatChecker(transport=httpx.MockTransport(handler))
-    settings = CheatCheckSettings(enabled=True, steam_api_key="k", faceit_api_key="f")
+    settings = CheatCheckSettings(enabled=True, steam_api_key="k", faceit_api_key="f", csrep_api_key="c")
     checker.roster.observe_gsi(
         {"allplayers": {ME: {"name": "me"}, CLEAN: {"name": "amy"}, BANNED: {"name": "bob"}}}
     )
@@ -168,8 +188,11 @@ async def test_scan_asks_every_source_and_never_about_me():
     reports = await checker.scan(settings, players)
     assert not any(ME in url for url in asked)
     lines = report_lines(reports, settings, 221)
-    assert lines[0] == "bob: cheating per 3/3 sources (VAC ban 40d ago, Leetify Aim 99, FACEIT cheating ban)"
-    assert lines[1] == "amy: clean per 0/1 sources"
+    assert lines[0] == (
+        "bob: cheating per 4/4 sources (VAC ban 40d ago, CSRep overwatch ban, CSRep autoflag, "
+        "CSRep Trust 12, Leetify Aim 99, FACEIT cheating ban)"
+    )
+    assert lines[1] == "amy: clean per 0/2 sources"
     asked.clear()
     await checker.scan(settings, players)
     assert asked == []  # cached
@@ -178,7 +201,7 @@ async def test_scan_asks_every_source_and_never_about_me():
 @pytest.mark.asyncio
 async def test_a_failing_site_is_no_data_not_a_crash():
     checker = CheatChecker(transport=httpx.MockTransport(lambda r: httpx.Response(503)))
-    settings = CheatCheckSettings(enabled=True, steam_api_key="k", faceit_api_key="f")
+    settings = CheatCheckSettings(enabled=True, steam_api_key="k", faceit_api_key="f", csrep_api_key="c")
     [report] = await checker.scan(settings, {CLEAN: "amy"})
     assert report.checked == []
     assert all("HTTP 503" in r.note for r in report.results)
@@ -189,7 +212,7 @@ def _engine(enabled: bool) -> Engine:
     config.llm.backend = "mock"
     config.game.output_backend = "dry_run"
     config.cheat_check.enabled = enabled
-    config.cheat_check.use_steam = config.cheat_check.use_faceit = False
+    config.cheat_check.use_steam = config.cheat_check.use_faceit = config.cheat_check.use_csrep = False
     engine = Engine(config, seed=7)
     engine._sender = DryRunSender()
     engine.cheats = CheatChecker(transport=httpx.MockTransport(_fake_sites))
