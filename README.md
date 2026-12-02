@@ -143,6 +143,22 @@ you die rather than while you are alive. Covered maps are the
 current Premier and FACEIT active duty pool: **Mirage, Inferno, Dust 2, Anubis, Ancient, Nuke,
 Cache**. Anything else - workshop maps, deathmatch servers - gets calls that hold on any map.
 
+## Cheater check
+
+Off by default; switch it on in the **Cheaters** tab. The bot asks CS2 who is in the match
+(`status_json` / `status` in the console log, plus Game State Integration while spectating), drops
+your own account, and looks everyone else up on:
+
+- **Steam** - VAC and game bans, account age, CS2 hours (free Steam Web API key)
+- **Leetify** - Aim, Time to Damage, Head Accuracy and the bans it knows of (key optional; Data Provided by Leetify)
+- **FACEIT** - cheating bans on the linked account (free FACEIT API key)
+
+Each source is one vote, and the list goes to all chat one line per player, e.g.
+`bob: cheating per 2/3 sources (VAC ban 40d ago, Leetify Aim 98)`. It is posted when someone types
+`!cheaters`, from **Post list in all chat**, or on its own once per match with **Auto-post**.
+**Check players** shows who was found and what each source said without posting anything.
+A flag from a stat site is not proof that someone cheats.
+
 ## Hearing voice comms
 
 The **Voice** tab makes the bot listen to your speakers - the same mix you hear - transcribe it

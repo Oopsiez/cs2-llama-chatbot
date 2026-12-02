@@ -117,6 +117,7 @@ def render_gsi_cfg(endpoint: str, auth_token: str = "") -> str:
         '        "player_position" "1"\n'
         '        "bomb" "1"\n'
         '        "player_match_stats" "1"\n'
+        '        "allplayers_id" "1"\n'
         "    }\n"
         "}\n"
     )

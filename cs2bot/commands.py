@@ -193,6 +193,14 @@ def parse(text: str, settings: StrategySettings) -> Command | None:
     return Command(STRATEGY, site)
 
 
+def asks_for_cheaters(text: str, words: list[str]) -> bool:
+    """Whether a line is `!cheaters` (or another of `words`) - only the `!` form counts, so
+    "they're all cheaters" in conversation does not set the bot off."""
+    body, explicit = _strip_prefix(text)
+    wanted = {w.strip().casefold() for w in words if w.strip()}
+    return explicit and body.casefold().rstrip("?!. ") in wanted
+
+
 def listens_to(settings: StrategySettings, channel: ChatChannel) -> bool:
     """Whether an order arriving in this channel counts."""
     if settings.listen_channel == "both":

@@ -11,6 +11,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from . import RELEASE, __version__, commands, playbook
+from .cheatcheck import CheatChecker, report_lines
 from .config import AppConfig, chat_log_path, fallback_log_path, load_config, save_config
 from .echo import EchoGuard
 from .events import EventBus
@@ -111,6 +112,9 @@ class Engine:
         self._round_marker: tuple[str, int] = ("", 0)
         self._called_for: tuple[str, int] | None = None
         self.recent_lines: deque[dict[str, Any]] = deque(maxlen=RAW_LINE_MEMORY)
+        self.cheats = CheatChecker()
+        self._cheat_probe_at = float("-inf")
+        self._cheat_task: asyncio.Task[None] | None = None
         self.lines_seen = 0
         self.last_generation_repeated = False
         self.last_error: str = ""
@@ -418,14 +422,14 @@ class Engine:
         self.warm_llm()
 
     async def stop(self) -> None:
-        for task in (self._task, self._warm_task):
+        for task in (self._task, self._warm_task, self._cheat_task):
             if task is not None:
                 task.cancel()
                 try:
                     await task
                 except asyncio.CancelledError:
                     pass
-        self._task = self._warm_task = None
+        self._task = self._warm_task = self._cheat_task = None
         if self._tailer is not None:
             self._tailer.close()
             self._tailer = None
@@ -466,6 +470,7 @@ class Engine:
             self.recent_lines.append({"line": line, "chat": message is not None})
             if message is None:
                 self._note_identity(line)
+                self.cheats.roster.observe_line(line)
                 continue
             await self.handle_message(message)
         if source != "cs2":
@@ -474,6 +479,7 @@ class Engine:
         await self.maybe_call_strategy()
         await self.maybe_announce()
         await self.maybe_initiate()
+        await self.maybe_check_cheaters()
 
     # ---- voice comms ------------------------------------------------------------
 
@@ -896,6 +902,19 @@ class Engine:
 
     async def _handle_command(self, message: ChatMessage) -> tuple[bool, BotReply | None]:
         """Take an order out of chat. Returns whether the line was an order at all."""
+        cheat = self.config.cheat_check
+        if (
+            cheat.enabled
+            and cheat.obey_command
+            and not message.is_voice
+            and message.sender not in self.config.behavior.ignore_players
+            and commands.asks_for_cheaters(message.text, cheat.command_words)
+        ):
+            # Off the tick loop: the answer to `status_json` has to be read while this waits.
+            if self._cheat_task is None or self._cheat_task.done():
+                self._cheat_task = asyncio.create_task(self._answer_cheat_command(), name="cs2bot-cheaters")
+            self.bus.publish("command", {"kind": "cheaters", "by": message.sender})
+            return True, None
         settings = self.config.strategy
         if message.is_self or not settings.enabled:
             return False, None
@@ -1351,6 +1370,110 @@ class Engine:
             "log_exists": True,
             "log_size": stat.st_size,
             "log_modified": modified.isoformat(timespec="seconds"),
+        }
+
+    # ---- cheater check -----------------------------------------------------------------------
+
+    def cheat_players(self) -> dict[str, str]:
+        """Everyone CS2 has listed in this match lately, never the player running the bot."""
+        settings = self.config.cheat_check
+        self.cheats.new_match(self.game_state.player.map_name)
+        names = [self.own_name, self.config.game.own_name, *self.config.game.name_aliases]
+        max_age = max(settings.probe_seconds * 2 + 30, 300.0)
+        return self.cheats.roster.others(self.game_state.player.steam_id, names, max_age)
+
+    async def probe_match_players(self) -> tuple[bool, str]:
+        """Make CS2 print who is in the match; the log reader picks the Steam IDs out of it."""
+        self._cheat_probe_at = time.monotonic()
+        ran, detail = await self.sender.run_command("status_json")
+        if ran:
+            await self.sender.run_command("status")
+        return ran, detail
+
+    async def check_cheaters(self, wait: float = 2.0) -> dict[str, Any]:
+        """Ask CS2 who is playing, then look every new name up on the sources that are on."""
+        settings = self.config.cheat_check
+        if not settings.enabled:
+            return {**self.cheat_status(), "detail": "the cheater check is switched off"}
+        ran, detail = await self.probe_match_players()
+        if ran:
+            await asyncio.sleep(wait)
+        players = self.cheat_players()
+        if players:
+            await self.cheats.scan(settings, players)
+        return {**self.cheat_status(), "detail": detail if not players else self.cheats.status}
+
+    async def post_cheat_list(self) -> tuple[bool, str, list[str]]:
+        """Type the verdicts into all chat, one line per player."""
+        settings = self.config.cheat_check
+        if not settings.enabled:
+            return False, "the cheater check is switched off", []
+        if time.monotonic() - self.cheats.last_posted_at < settings.post_cooldown_seconds:
+            return False, "the list was posted a moment ago", []
+        reports = self.cheats.current(self.cheat_players())
+        if not reports:
+            return False, "nobody in the match has been looked up yet", []
+        lines = report_lines(reports, settings, self.config.game.chat_char_limit)
+        if not lines:
+            return False, "nobody was flagged", []
+        self.cheats.last_posted_at = time.monotonic()
+        delivered, detail = True, ""
+        for line in lines:
+            self.echo.remember(line)
+            delivered, detail = await self.sender.send(line, team_only=False)
+            if not delivered:
+                break
+        self.last_spoke_at = time.time()
+        self.bus.publish("cheat_check", {"lines": lines, "delivered": delivered})
+        return delivered, detail, lines
+
+    async def _answer_cheat_command(self) -> None:
+        await self.check_cheaters()
+        await self.post_cheat_list()
+
+    async def _scan_cheaters(self, players: dict[str, str]) -> None:
+        await self.cheats.scan(self.config.cheat_check, players)
+
+    async def maybe_check_cheaters(self) -> None:
+        """Keep the match's players looked up, and post the list once if auto-post is on."""
+        settings = self.config.cheat_check
+        if not (self.config.enabled and settings.enabled):
+            return
+        if self._cheat_task is not None and not self._cheat_task.done():
+            return
+        player = self.game_state.player
+        in_match = player.is_stale or player.map_phase in ("warmup", "live")
+        now = time.monotonic()
+        if settings.probe_seconds > 0 and in_match and now - self._cheat_probe_at >= settings.probe_seconds:
+            await self.probe_match_players()
+            return
+        players = self.cheat_players()
+        if self.cheats.pending(players):
+            self._cheat_task = asyncio.create_task(self._scan_cheaters(players), name="cs2bot-cheat-scan")
+            return
+        # Everyone is looked up; post once nobody new has turned up for a whole probe, or as soon
+        # as a full 5v5 (nine others) is in.
+        settled = now - self.cheats.roster.grew_at >= max(settings.probe_seconds, 20.0) + 5
+        if settings.auto_post and players and not self.cheats.auto_posted and (settled or len(players) >= 9):
+            self.cheats.auto_posted = True
+            await self.post_cheat_list()
+
+    def cheat_status(self) -> dict[str, Any]:
+        settings = self.config.cheat_check
+        players = self.cheat_players()
+        reports = self.cheats.current(players)
+        return {
+            "enabled": settings.enabled,
+            "status": self.cheats.status,
+            "sources": self.cheats.sources(settings),
+            "own_steam_id": self.game_state.player.steam_id,
+            "players": [
+                {"steam_id": sid, "name": name, "report": self.cheats.reports[sid].as_dict()}
+                if sid in self.cheats.reports
+                else {"steam_id": sid, "name": name, "report": None}
+                for sid, name in players.items()
+            ],
+            "lines": report_lines(reports, settings, self.config.game.chat_char_limit),
         }
 
     def status(self) -> dict[str, Any]:

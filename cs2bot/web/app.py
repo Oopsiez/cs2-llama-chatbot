@@ -299,6 +299,20 @@ def create_app(engine: Engine | None = None) -> FastAPI:
             "name_source": engine.name_source,
         }
 
+    @app.get("/api/cheats")
+    async def cheats_status() -> dict[str, Any]:
+        return engine.cheat_status()
+
+    @app.post("/api/cheats/check")
+    async def cheats_check() -> dict[str, Any]:
+        """Ask CS2 who is in the match and look them up, without posting anything."""
+        return await engine.check_cheaters()
+
+    @app.post("/api/cheats/post")
+    async def cheats_post() -> dict[str, Any]:
+        posted, detail, lines = await engine.post_cheat_list()
+        return {"posted": posted, "detail": detail, "lines": lines}
+
     @app.post("/api/output/test")
     async def output_test() -> dict[str, Any]:
         """Prove the whole delivery chain: keypress, keybind, cfg, console log."""
@@ -552,6 +566,7 @@ def create_app(engine: Engine | None = None) -> FastAPI:
         if expected and (payload.get("auth") or {}).get("token") != expected:
             raise HTTPException(status_code=401, detail="bad GSI token")
         player = engine.game_state.update(payload)
+        engine.cheats.roster.observe_gsi(payload)
         engine.bus.publish("gamestate", player.model_dump(mode="json"))
         return JSONResponse({"ok": True})
 

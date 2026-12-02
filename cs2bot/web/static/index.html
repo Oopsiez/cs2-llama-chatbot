@@ -40,6 +40,7 @@
       <button class="tab" role="tab" data-tab="server">Server</button>
       <button class="tab" role="tab" data-tab="deadalive">Dead / alive</button>
       <button class="tab" role="tab" data-tab="strats">Strats</button>
+      <button class="tab" role="tab" data-tab="cheaters">Cheaters</button>
       <button class="tab" role="tab" data-tab="speech">Speech</button>
       <button class="tab" role="tab" data-tab="game">Game</button>
       <button class="tab" role="tab" data-tab="test">Test</button>
@@ -653,6 +654,53 @@
         <button class="action" id="callout-refresh">Refresh</button>
       </div>
       <div class="result" id="callout-output">—</div>
+    </div>
+
+    <div class="panel" data-panel="cheaters">
+      <details class="help"><summary title="What this does">?</summary><p class="note">
+        Looks every other player in the match up on Steam, Leetify and FACEIT and types one all-chat
+        line per player saying how many sources flagged them. Your own account is never looked up.
+        Players come from CS2's <code>status_json</code> / <code>status</code> output and from Game
+        State Integration; if Valve's server leaves Steam IDs out, use Check players to see who was
+        found. A flag from a stat site is not proof.
+      </p></details>
+      <label class="check"><input type="checkbox" id="cheat-enabled" /><span>Cheater check on <span class="tip" title="Off: nobody is looked up, !cheaters is ignored and nothing is posted.">?</span></span></label>
+      <label class="check"><input type="checkbox" id="cheat-auto-post" /><span>Auto-post the list once everyone is looked up <span class="tip" title="Once per match, in all chat.">?</span></span></label>
+      <label class="check"><input type="checkbox" id="cheat-command" /><span>Post the list when someone types !cheaters</span></label>
+      <label class="check"><input type="checkbox" id="cheat-only-flagged" /><span>Leave clean players out of the list</span></label>
+      <div class="row">
+        <label class="check"><input type="checkbox" id="cheat-use-steam" /><span>Steam (bans, account age, hours)</span></label>
+        <label class="check"><input type="checkbox" id="cheat-use-leetify" /><span>Leetify (stats, bans)</span></label>
+        <label class="check"><input type="checkbox" id="cheat-use-faceit" /><span>FACEIT (cheating bans)</span></label>
+      </div>
+      <label>Steam Web API key <span class="hint">free at steamcommunity.com/dev/apikey</span>
+        <input type="password" id="cheat-steam-key" autocomplete="off" />
+      </label>
+      <label>Leetify API key <span class="hint">optional, leetify.com/app/developer - Data Provided by Leetify</span>
+        <input type="password" id="cheat-leetify-key" autocomplete="off" />
+      </label>
+      <label>FACEIT API key <span class="hint">free server-side key at developers.faceit.com</span>
+        <input type="password" id="cheat-faceit-key" autocomplete="off" />
+      </label>
+      <div class="row">
+        <label>Sources needed to say "cheating"<input type="number" id="cheat-min-sources" min="1" max="3" /></label>
+        <label>Ask CS2 who is playing every (seconds)<input type="number" id="cheat-probe" min="0" step="5" /></label>
+      </div>
+      <div class="row">
+        <label>Leetify Aim at least<input type="number" id="cheat-aim" min="0" max="100" /></label>
+        <label>Leetify Time to Damage at most (ms)<input type="number" id="cheat-ttd" min="0" /></label>
+        <label>Leetify Head Accuracy at least (%)<input type="number" id="cheat-head" min="0" max="100" /></label>
+      </div>
+      <div class="row">
+        <label>New account: younger than (days)<input type="number" id="cheat-new-days" min="0" /></label>
+        <label>and fewer CS2 hours than<input type="number" id="cheat-new-hours" min="0" /></label>
+      </div>
+      <div class="actions">
+        <button class="action primary" id="cheat-check">Check players</button>
+        <button class="action" id="cheat-post">Post list in all chat</button>
+        <span class="note" id="cheat-note"></span>
+      </div>
+      <div class="result" id="cheat-output">—</div>
     </div>
 
     <div class="panel" data-panel="game">

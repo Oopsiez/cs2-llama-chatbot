@@ -91,6 +91,23 @@ const BINDINGS = {
   "da-global": ["dead_alive.dead_chat_is_global", "bool"],
   "da-persona": ["dead_alive.use_dead_persona", "bool"],
   "da-assume": ["dead_alive.assume_alive_without_gsi", "bool"],
+  "cheat-enabled": ["cheat_check.enabled", "bool"],
+  "cheat-auto-post": ["cheat_check.auto_post", "bool"],
+  "cheat-command": ["cheat_check.obey_command", "bool"],
+  "cheat-only-flagged": ["cheat_check.only_flagged", "bool"],
+  "cheat-use-steam": ["cheat_check.use_steam", "bool"],
+  "cheat-use-leetify": ["cheat_check.use_leetify", "bool"],
+  "cheat-use-faceit": ["cheat_check.use_faceit", "bool"],
+  "cheat-steam-key": ["cheat_check.steam_api_key", "text"],
+  "cheat-leetify-key": ["cheat_check.leetify_api_key", "text"],
+  "cheat-faceit-key": ["cheat_check.faceit_api_key", "text"],
+  "cheat-min-sources": ["cheat_check.min_sources", "int"],
+  "cheat-probe": ["cheat_check.probe_seconds", "float"],
+  "cheat-aim": ["cheat_check.leetify_aim_at_least", "float"],
+  "cheat-ttd": ["cheat_check.leetify_reaction_ms_at_most", "float"],
+  "cheat-head": ["cheat_check.leetify_headshot_at_least", "float"],
+  "cheat-new-days": ["cheat_check.new_account_days", "int"],
+  "cheat-new-hours": ["cheat_check.new_account_hours", "int"],
 
   "strat-enabled": ["strategy.enabled", "bool"],
   "strat-asked": ["strategy.answer_when_asked", "bool"],
@@ -293,6 +310,7 @@ const SECTION_NAMES = {
   game: "CS2",
   generation: "sampling",
   strategy: "strats",
+  cheat_check: "cheater check",
   enabled: "bot on/off",
 };
 
@@ -457,11 +475,18 @@ function pushEvent(event) {
       quiet: `${escapeHtml(data.by)} told the bot to be quiet`,
       talk: `${escapeHtml(data.by)} told the bot to talk again`,
       persona: `${escapeHtml(data.by)} made the bot ${escapeHtml(data.to || "")}`,
+      cheaters: `${escapeHtml(data.by)} asked who is cheating`,
     };
     line(
       orders[data.kind] || escapeHtml(data.kind),
       "gamestate",
       data.kind === "quiet" ? escapeHtml(`for ${data.for}s`) : "",
+    );
+  } else if (event.kind === "cheat_check") {
+    line(
+      `<span class="who">cheaters →</span> ${escapeHtml(data.lines.join(" / "))}`,
+      `reply ${data.delivered ? "" : "failed"}`,
+      "",
     );
   } else if (event.kind === "snitch") {
     line(
@@ -868,6 +893,45 @@ function bindActions() {
     $("name-note").textContent = body.asked
       ? `you are ${status.own_name || "still unknown"} (${status.name_source})`
       : body.detail;
+  });
+
+  const showCheats = (body) => {
+    const players = body.players || [];
+    const rows = players.map((p) => {
+      const r = p.report;
+      if (!r) return `${p.name} (${p.steam_id}): not looked up yet`;
+      const parts = r.results.map(
+        (s) => `${s.source}: ${s.has_data ? (s.flagged ? s.reasons.join(", ") : "nothing") : "no data"}` +
+          (s.note ? ` [${s.note}]` : ""),
+      );
+      return `${p.name} (${p.steam_id}): ${r.flagged}/${r.checked} - ${parts.join(" | ")}`;
+    });
+    $("cheat-output").textContent = [
+      `you: ${body.own_steam_id || "unknown (GSI not connected) - skipped by name"}`,
+      `sources on: ${(body.sources || []).join(", ") || "none"}`,
+      `${players.length} other player(s) found`,
+      "",
+      ...rows,
+      "",
+      "will post:",
+      ...(body.lines || []),
+    ].join("\n");
+  };
+
+  $("cheat-check").addEventListener("click", async () => {
+    await saveConfig();
+    $("cheat-note").textContent = "asking CS2 who is playing…";
+    const body = await (await fetch("/api/cheats/check", { method: "POST" })).json();
+    $("cheat-note").textContent = body.detail || body.status || "";
+    showCheats(body);
+  });
+
+  $("cheat-post").addEventListener("click", async () => {
+    await saveConfig();
+    $("cheat-note").textContent = "posting…";
+    const body = await (await fetch("/api/cheats/post", { method: "POST" })).json();
+    $("cheat-note").textContent = body.posted ? `posted ${body.lines.length} line(s)` : body.detail;
+    showCheats(await (await fetch("/api/cheats")).json());
   });
 
   $("output-test").addEventListener("click", async () => {

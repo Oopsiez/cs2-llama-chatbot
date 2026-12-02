@@ -284,6 +284,36 @@ class InitiativeSettings(BaseModel):
     when_quiet_seconds: float = 120.0  # speak when nobody has said anything for this long; 0 = never
 
 
+class CheatCheckSettings(BaseModel):
+    """Looking every other player up on stat sites and saying in all chat what they found.
+
+    Off until switched on. Each source is one vote per player; `min_sources` votes make the line
+    say "cheating", fewer say "suspicious". The thresholds are what a source has to show before
+    it counts as a vote at all.
+    """
+
+    enabled: bool = False
+    auto_post: bool = False  # post the list on its own once everyone in the match is looked up
+    obey_command: bool = True  # `!cheaters` in chat posts the list
+    command_words: list[str] = Field(default_factory=lambda: ["cheaters", "cheater", "hackers", "cheatcheck"])
+    use_steam: bool = True
+    use_leetify: bool = True
+    use_faceit: bool = True
+    steam_api_key: str = ""
+    leetify_api_key: str = ""  # optional; without it Leetify rate-limits harder
+    faceit_api_key: str = ""
+    min_sources: int = 2
+    only_flagged: bool = False  # leave clean players out of the list
+    probe_seconds: float = 60.0  # how often to ask CS2 who is in the match; 0 -> only on demand
+    post_cooldown_seconds: float = 30.0  # one list per this long, however many people ask
+    new_account_days: int = 365
+    new_account_hours: int = 100
+    leetify_min_matches: int = 10
+    leetify_aim_at_least: float = 95.0
+    leetify_reaction_ms_at_most: float = 400.0
+    leetify_headshot_at_least: float = 35.0
+
+
 class GSISettings(BaseModel):
     """CS2 posts to the panel's own port, so there is nothing to configure but the token."""
 
@@ -314,6 +344,7 @@ class AppConfig(BaseModel):
     strategy: StrategySettings = Field(default_factory=StrategySettings)
     voice: VoiceSettings = Field(default_factory=VoiceSettings)
     initiative: InitiativeSettings = Field(default_factory=InitiativeSettings)
+    cheat_check: CheatCheckSettings = Field(default_factory=CheatCheckSettings)
     callouts: CalloutBook = Field(default_factory=CalloutBook)
     gsi: GSISettings = Field(default_factory=GSISettings)
     web: WebSettings = Field(default_factory=WebSettings)
