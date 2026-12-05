@@ -102,6 +102,9 @@ class Engine:
         self._probed_at = float("-inf")
         self.recent_replies: list[str] = []
         self.recent_strats: list[str] = []
+        # Every chat line a strat went out as, so they can be taken back out of what the model
+        # sees once strats are switched off - otherwise it copies its own calls and keeps going.
+        self._strat_lines: set[str] = set()
         self._quiet_until = float("-inf")
         self._round_started_at = float("-inf")
         self._last_initiative_at = float("-inf")
@@ -333,6 +336,8 @@ class Engine:
             or config.teammates != old.teammates
         ):
             self.forget_own_replies()
+        if old.strategy.enabled and not config.strategy.enabled:
+            self.forget_strats()
         if config.voice != old.voice:
             # A new device, model or gate means a new listener - and this is also how a failed
             # one is cleared, since saving the Voice tab is the user saying "try again".
@@ -342,6 +347,20 @@ class Engine:
         if persist:
             save_config(config)
         self.bus.publish("config", config.model_dump(mode="json"))
+
+    def forget_strats(self) -> None:
+        """Take the strats already called out of the history and the repeat memory."""
+        self.history = [message for message in self.history if not self._is_strat_line(message)]
+        self.recent_replies = [text for text in self.recent_replies if text.strip() not in self._strat_lines]
+
+    def _is_strat_line(self, message: ChatMessage) -> bool:
+        return message.is_self and message.text.strip() in self._strat_lines
+
+    def _model_history(self) -> list[ChatMessage]:
+        """The history the model is shown: without the bot's own strat calls while strats are off."""
+        if self.config.strategy.enabled:
+            return self.history
+        return [message for message in self.history if not self._is_strat_line(message)]
 
     def forget_own_replies(self) -> None:
         """Drop what the bot said so far: its earlier lines go to the model as its own turns, so
@@ -1034,6 +1053,7 @@ class Engine:
         for line in lines:
             self._remember_reply(line)
             self.echo.remember(line)
+            self._strat_lines.add(line.strip())
 
         if asked_by is not None and asked_by.is_voice:
             team_only = True
@@ -1043,6 +1063,10 @@ class Engine:
         # A whole strat does not fit in one chat line, so it goes out a step at a time.
         delivered, detail = True, ""
         for line in lines:
+            # Switched off or told to be quiet half way through the call: the rest is not said.
+            if not (self.config.enabled and self.config.strategy.enabled) or self.quiet:
+                delivered, detail = False, "strats were switched off"
+                break
             delivered, detail = await self.sender.send(line, team_only=team_only)
             if not delivered:
                 break
@@ -1192,7 +1216,7 @@ class Engine:
             self.game_state.player,
             local_state,
             occasion,
-            self.history,
+            self._model_history(),
             self.own_name,
             self.recent_replies,
         )
@@ -1254,7 +1278,7 @@ class Engine:
             self.game_state.player,
             local_state,
             message,
-            self.history[:-1],
+            self._model_history()[:-1],
             self.own_name,
             self.recent_replies,
             is_teammate=self.is_teammate(message),

@@ -180,6 +180,43 @@ async def test_strategy_mode_off_leaves_a_strat_request_to_the_model():
 
 
 @pytest.mark.asyncio
+async def test_switching_strats_off_stops_them_and_hides_the_old_calls_from_the_model():
+    engine = build_engine()
+    await engine.handle_message(chat("strat?"))
+    called = [text for text, _ in engine._sender.sent]
+    for line in called:  # CS2 echoes each line back into the log
+        await engine.handle_message(chat(line).model_copy(update={"sender": "me"}))
+    assert any(m.text in called and m.is_self for m in engine.history)
+
+    off = engine.config.model_copy(deep=True)
+    off.strategy.enabled = False
+    await engine.apply_config(off, persist=False)
+    assert not any(m.text in called for m in engine.history)
+    assert not set(called) & set(engine.recent_replies)
+
+    engine._sender.sent.clear()
+    await engine.maybe_call_strategy()
+    assert await engine.handle_message(chat("!strat a")) is not None
+    assert not set(text for text, _ in engine._sender.sent) & playbook_lines("de_mirage", Team.T, ["Gavin"])
+
+
+@pytest.mark.asyncio
+async def test_a_call_half_said_when_strats_go_off_stops_there():
+    engine = build_engine()
+    sent: list[str] = []
+
+    async def send(text: str, team_only: bool = True) -> tuple[bool, str]:
+        sent.append(text)
+        engine.config.strategy.enabled = False
+        return True, ""
+
+    engine._sender.send = send
+    reply = await engine.handle_message(chat("!strat a"))
+    assert reply is not None and not reply.delivered
+    assert len(sent) == 1
+
+
+@pytest.mark.asyncio
 async def test_calling_every_round_fires_once_per_round():
     engine = build_engine(**{"strategy.call_every_round": True})
     engine.game_state.player = engine.game_state.player.model_copy(update={"round_number": 4})

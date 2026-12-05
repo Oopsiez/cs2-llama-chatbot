@@ -333,6 +333,11 @@ def build_system_prompt(
     lines.append(_NO_CENSOR_RULE)
     if aware:
         lines.append(game_iq_directive(config.behavior.intelligence))
+    if aware and not config.strategy.enabled:
+        lines.append(
+            "Strat calling is switched off: never call a strat, a set play or a plan for the round, "
+            "even when asked for one - just talk."
+        )
     if aware and config.behavior.unprompted_advice:
         lines.append(
             "Offer a useful pointer even when nobody asked for one, based on what you can see "
