@@ -247,3 +247,32 @@ def test_the_speed_test_blames_a_reload_when_ollama_says_loading_took_the_time()
     result = _reply_from_stats(stage, "rotate B", stats)
     assert result.detail.startswith("75 tokens/s writing 15 tokens")
     assert "loading the model again" in result.verdict
+
+
+def test_panels_are_siblings_not_nested():
+    from html.parser import HTMLParser
+    from pathlib import Path
+
+    import cs2bot.web
+
+    class Panels(HTMLParser):
+        def __init__(self) -> None:
+            super().__init__()
+            self.stack: list[str] = []
+            self.nested: list[str] = []
+
+        def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+            if tag == "div":
+                panel = dict(attrs).get("data-panel") or ""
+                if panel and any(self.stack):
+                    self.nested.append(panel)
+                self.stack.append(panel)
+
+        def handle_endtag(self, tag: str) -> None:
+            if tag == "div":
+                self.stack.pop()
+
+    parser = Panels()
+    parser.feed((Path(cs2bot.web.__file__).parent / "static" / "index.html").read_text(encoding="utf-8"))
+    assert parser.nested == []
+    assert parser.stack == []
