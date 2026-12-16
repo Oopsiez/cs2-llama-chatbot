@@ -10,7 +10,6 @@ from pathlib import Path
 from platformdirs import user_config_dir
 from pydantic import BaseModel, Field
 
-from .callouts import CalloutBook
 from .models import ChatChannel
 
 CONFIG_ENV_VAR = "CS2BOT_CONFIG"
@@ -24,11 +23,11 @@ class GameSettings(BaseModel):
     cfg_dir: str = ""
     exec_cfg_name: str = "message.cfg"
     bind_key: str = "p"
-    own_name: str = ""  # blank -> detect from GSI and the console log
+    own_name: str = ""  # blank -> detect from the console log
     name_aliases: list[str] = Field(default_factory=list)
     auto_detect_name: bool = True
-    # How often to ask CS2 what the `name` cvar is, so a new account or a rename is picked up
-    # without GSI. 0 turns the question off.
+    # How often to ask CS2 what the `name` cvar is, so a new account or a rename is picked up.
+    # 0 turns the question off.
     name_probe_seconds: float = 120.0
     chat_char_limit: int = 221
     chat_send_delay: float = 0.6
@@ -54,13 +53,6 @@ class LLMSettings(BaseModel):
     n_threads: int = 0  # 0 -> half the cores, so the game keeps the other half
     request_timeout: float = 30.0
     cpu_only: bool = False  # keep the model off the graphics card entirely (saves VRAM for CS2)
-    speech_ollama_model: str = ""  # Ollama tag used for spoken lines; blank -> the chat model
-    chat_enabled: bool = True  # off -> no typed replies are generated
-    chat_answers_text: bool = True  # the chat model answers typed team chat
-    chat_answers_voice: bool = True  # the chat model answers what it hears over voice comms
-    speech_enabled: bool = True  # off -> no spoken replies are generated
-    speech_answers_text: bool = True  # the speech model answers typed team chat out loud
-    speech_answers_voice: bool = True  # the speech model answers voice comms out loud
     warm_on_start: bool = True  # load the model while you are in the menu, not on the first reply
 
 
@@ -72,7 +64,6 @@ class GenerationSettings(BaseModel):
     top_k: int = 40
     repeat_penalty: float = 1.15
     max_tokens: int = 80
-    auto_from_intelligence: bool = True
 
 
 class PersonaSettings(BaseModel):
@@ -84,31 +75,16 @@ class PersonaSettings(BaseModel):
         "You are sarcastic but good-natured, and you never break character."
     )
     style_notes: str = "Keep it short, like real chat. No emoji spam. No asterisk roleplay actions."
-    dead_notes: str = "You just died, so you are salty and backseat-gaming from the grave."
     # Typed in the panel mid-match and appended to the prompt verbatim; saved with the persona.
     extra_instructions: str = ""
     banned_words: list[str] = Field(default_factory=list)
     max_reply_chars: int = 160
     # Off for a persona that should not know it is in a game: no map, round or dead/alive talk.
-    game_aware: bool = True
-
-
-class TeammateSettings(BaseModel):
-    """How the bot treats people on its own team, whatever the persona is like to everyone else."""
-
-    # same: no special treatment; nice: friendly to teammates even as a toxic persona;
-    # custom: use `custom` verbatim.
-    stance: str = "same"
-    custom: str = ""
 
 
 class BehaviorSettings(BaseModel):
     """When and how often the bot talks."""
 
-    intelligence: int = 60  # 0..100, game IQ: how good the tactical thinking is
-    literacy: int = 60  # 0..100, how well it writes: spelling, punctuation, sentence length
-    unprompted_advice: bool = False  # volunteer pointers instead of only answering
-    game_mode: bool = True  # tell the model the score: match just started, close, match point
     avoid_repeats: bool = True
     repeat_memory: int = 8  # how many of the bot's own lines to remember
     repeat_similarity: float = 0.75  # 0..1, above this a reply counts as a repeat
@@ -126,96 +102,6 @@ class BehaviorSettings(BaseModel):
     humanized_typing: bool = False  # ignore reply_delay, take as long as typing it would
     typing_simulation: bool = True
     typing_delay_per_char: float = 0.02
-
-
-class DeadAliveSettings(BaseModel):
-    """What the bot does with the `[DEAD]` marker CS2 puts on a corpse's chat.
-
-    By default the marker is only *context*: the bot answers everyone, but it knows whether the
-    sender is dead or alive (and whether it is dead itself) and writes accordingly. The
-    visibility rules below exist for servers that split dead and living chat; they are off
-    unless you turn them on.
-    """
-
-    adapt_replies: bool = True  # tell the model who is dead so it answers differently
-    track_players: bool = True  # remember who is dead for the rest of the round
-    enforce_visibility: bool = False  # skip messages the bot "should not" have seen
-    reply_to_dead_when_alive: bool = True
-    reply_to_alive_when_dead: bool = True
-    reply_when_dead: bool = True
-    treat_warmup_as_global: bool = True
-    dead_chat_is_global: bool = True  # most servers show dead chat to everyone
-    use_dead_persona: bool = True
-    assume_alive_without_gsi: bool = True
-
-
-class SnitchSettings(BaseModel):
-    """Whether the bot gives away the player's own position, and when.
-
-    Only the local player is described, because that is all Game State Integration reports while
-    you are playing - there is no enemy information here and none is wanted.
-    """
-
-    enabled: bool = False
-    channel: str = "all"  # all | team
-    answer_when_asked: bool = True
-    request_phrases: list[str] = Field(
-        default_factory=lambda: [
-            "where are you",
-            "where u at",
-            "where you at",
-            "where r u",
-            "wru",
-            "where are u",
-        ]
-    )
-    announce_on_death: bool = False
-    announce_interval: float = 0.0  # seconds between unprompted position drops; 0 turns it off
-    reveal_position: bool = True
-    reveal_health: bool = True
-    reveal_weapon: bool = False
-    reveal_bomb: bool = True
-
-
-class StrategySettings(BaseModel):
-    """Calling actual strats, and taking orders about them from chat.
-
-    The map and side come from Game State Integration; the calls themselves come from
-    `playbook.py`, so the model only ever rephrases a real strategy instead of inventing one.
-    `listen_channel` is deliberately separate from `behavior.reply_channels`: plenty of people
-    want the bot chatting in all chat but only taking orders from their own team.
-    """
-
-    enabled: bool = True
-    listen_channel: str = "both"  # all | team | both - where commands are obeyed
-    reply_channel: str = "team"  # team | all | same (whichever channel asked)
-    answer_when_asked: bool = True
-    request_phrases: list[str] = Field(
-        default_factory=lambda: [
-            "strat",
-            "strats",
-            "whats the plan",
-            "what's the plan",
-            "call it",
-            "what do we do",
-        ]
-    )
-    # Announce a call on its own at the start of every round, without being asked.
-    call_every_round: bool = False
-    # Only answer near the start of a round, when a call is still worth something.
-    round_start_only: bool = False
-    round_start_seconds: float = 25.0  # how long after freezetime a round still counts as starting
-    in_character: bool = True  # let the model say it in the persona's voice
-    # A strat is one chat line per player plus a header, so six lines says the whole call.
-    max_lines: int = 6  # 0 means no limit
-    name_players: bool = True  # put teammates' names on the jobs, learned from team chat
-    # Side to call for when GSI has not told us which one we are on.
-    fallback_side: str = "T"
-    obey_commands: bool = True  # !quiet / !talk / !strat a
-    quiet_seconds: float = 120.0  # how long `!quiet` shuts the bot up for
-    # Let players control the bot's personality from chat: `!persona toxic`, `!persona list`,
-    # or an order in their own words - "you are now a friendly operator" becomes the persona.
-    obey_persona_commands: bool = True
 
 
 class VoiceSettings(BaseModel):
@@ -240,7 +126,6 @@ class VoiceSettings(BaseModel):
     # contains one of `trigger_words`. Questions always get an answer in the first two modes.
     answer: str = "everything"
     trigger_words: list[str] = Field(default_factory=lambda: ["bot"])
-    obey_commands: bool = True  # spoken !quiet / strat calls count as commands
     cooldown_seconds: float = 8.0  # voice arrives far faster than typing does
     min_words: int = 2  # ignore one-word transcripts, which are usually noise
     # A transcript older than this when it is finally ready is dropped instead of answered to a
@@ -268,62 +153,6 @@ class VoiceSettings(BaseModel):
 PROJECT_URL = "https://github.com/Oopsiez/cs2-llama-chatbot"
 
 
-class InitiativeSettings(BaseModel):
-    """Starting conversations instead of only answering them.
-
-    A real teammate chimes in on their own: a comment at the start of a round, a word after
-    dying, something to fill a quiet stretch. Each occasion is a chance, not a certainty, and
-    the gap between unprompted lines is enforced so it never turns into a monologue.
-    """
-
-    enabled: bool = False
-    channel: str = "team"  # "team" or "all"
-    min_gap_seconds: float = 90.0  # at least this long between unprompted lines
-    chance: float = 0.6  # 0..1, how often an occasion is actually taken
-    on_round_start: bool = True
-    on_death: bool = True
-    when_quiet_seconds: float = 120.0  # speak when nobody has said anything for this long; 0 = never
-
-
-class CheatCheckSettings(BaseModel):
-    """Looking every other player up on stat sites and saying in all chat what they found.
-
-    Off until switched on. Each source is one vote per player; `min_sources` votes make the line
-    say "cheating", fewer say "suspicious". The thresholds are what a source has to show before
-    it counts as a vote at all.
-    """
-
-    enabled: bool = False
-    auto_post: bool = False  # post the list on its own once everyone in the match is looked up
-    obey_command: bool = True  # `!cheaters` in chat posts the list
-    command_words: list[str] = Field(default_factory=lambda: ["cheaters", "cheater", "hackers", "cheatcheck"])
-    use_steam: bool = True
-    use_leetify: bool = True
-    use_faceit: bool = True
-    use_csrep: bool = True
-    steam_api_key: str = ""
-    leetify_api_key: str = ""  # optional; without it Leetify rate-limits harder
-    faceit_api_key: str = ""
-    csrep_api_key: str = ""
-    min_sources: int = 2
-    only_flagged: bool = False  # leave clean players out of the list
-    probe_seconds: float = 60.0  # how often to ask CS2 who is in the match; 0 -> only on demand
-    post_cooldown_seconds: float = 30.0  # one list per this long, however many people ask
-    new_account_days: int = 365
-    new_account_hours: int = 100
-    leetify_min_matches: int = 10
-    leetify_aim_at_least: float = 95.0
-    leetify_reaction_ms_at_most: float = 400.0
-    leetify_headshot_at_least: float = 35.0
-    csrep_trust_at_most: float = 30.0
-
-
-class GSISettings(BaseModel):
-    """CS2 posts to the panel's own port, so there is nothing to configure but the token."""
-
-    auth_token: str = ""
-
-
 class WebSettings(BaseModel):
     host: str = "127.0.0.1"
     port: int = 8420
@@ -342,15 +171,7 @@ class AppConfig(BaseModel):
     speech_rewrite: bool = True  # a typed reply is reworded into speech before it is said out loud
     speech_persona: PersonaSettings = Field(default_factory=PersonaSettings)
     behavior: BehaviorSettings = Field(default_factory=BehaviorSettings)
-    teammates: TeammateSettings = Field(default_factory=TeammateSettings)
-    dead_alive: DeadAliveSettings = Field(default_factory=DeadAliveSettings)
-    snitch: SnitchSettings = Field(default_factory=SnitchSettings)
-    strategy: StrategySettings = Field(default_factory=StrategySettings)
     voice: VoiceSettings = Field(default_factory=VoiceSettings)
-    initiative: InitiativeSettings = Field(default_factory=InitiativeSettings)
-    cheat_check: CheatCheckSettings = Field(default_factory=CheatCheckSettings)
-    callouts: CalloutBook = Field(default_factory=CalloutBook)
-    gsi: GSISettings = Field(default_factory=GSISettings)
     web: WebSettings = Field(default_factory=WebSettings)
     saved_personas: dict[str, PersonaSettings] = Field(default_factory=dict)
 

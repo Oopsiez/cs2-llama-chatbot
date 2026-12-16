@@ -2,7 +2,7 @@ import time
 
 import pytest
 
-from cs2bot.config import AppConfig, PersonaSettings
+from cs2bot.config import AppConfig
 from cs2bot.engine import Engine
 from cs2bot.models import ChatChannel, ChatMessage, LifeState
 from cs2bot.output.dry_run import DryRunSender
@@ -48,31 +48,6 @@ async def test_dead_sender_still_gets_an_answer():
     engine = build_engine()
     reply = await engine.handle_message(chat(sender_state=LifeState.DEAD))
     assert reply is not None and reply.delivered
-
-
-@pytest.mark.asyncio
-async def test_dead_sender_is_skipped_when_visibility_is_enforced():
-    engine = build_engine(
-        **{
-            "dead_alive.enforce_visibility": True,
-            "dead_alive.dead_chat_is_global": False,
-            "dead_alive.reply_to_dead_when_alive": False,
-        }
-    )
-    assert await engine.handle_message(chat(sender_state=LifeState.DEAD)) is None
-    assert not engine._sender.sent
-
-
-@pytest.mark.asyncio
-async def test_dead_players_stay_dead_until_the_round_resets():
-    engine = build_engine()
-    await engine.handle_message(chat(sender_state=LifeState.DEAD))
-    plain = engine.track_state(chat(sender_state=LifeState.UNKNOWN, text="still salty"))
-    assert plain.sender_state is LifeState.DEAD
-
-    engine.game_state.player.round_phase = "freezetime"
-    fresh = engine.track_state(chat(sender_state=LifeState.UNKNOWN, text="new round"))
-    assert fresh.sender_state is LifeState.UNKNOWN
 
 
 @pytest.mark.asyncio
@@ -127,15 +102,12 @@ async def test_only_reply_when_addressed():
     assert await engine.handle_message(chat(text="noodle stop")) is not None
 
 
-def test_own_name_falls_back_from_panel_to_gsi_to_log():
+def test_own_name_falls_back_from_panel_to_log():
     engine = build_engine()
     assert engine.own_name == "" and engine.name_source == "unknown"
 
     engine._note_identity('"name" = "skelly" ( def. "unnamed" )')
     assert engine.own_name == "skelly" and engine.name_source == "console log"
-
-    engine.game_state.update({"provider": {"steamid": "1"}, "player": {"steamid": "1", "name": "gsiname"}})
-    assert engine.own_name == "gsiname" and engine.name_source == "game state integration"
 
     engine.config.game.own_name = "manual"
     assert engine.own_name == "manual" and engine.name_source == "set in panel"
@@ -366,37 +338,6 @@ async def test_the_bot_listens_even_when_it_cannot_find_console_log():
 
 
 @pytest.mark.asyncio
-async def test_a_spoken_transcript_never_puts_a_name_on_a_strat_job():
-    engine = build_voice_engine()
-    await engine.handle_voice("they are pushing b, we need help")
-    assert engine.roster.names() == []
-
-
-@pytest.mark.asyncio
-async def test_a_spoken_order_is_answered_in_team_chat_even_when_strats_go_to_all_chat():
-    engine = build_voice_engine()
-    engine.config.strategy.enabled = True
-    engine.config.strategy.reply_channel = "all"
-    engine.config.strategy.round_start_only = False
-    engine.game_state.player.map_name = "de_mirage"
-    reply = await engine.handle_voice("what is the plan here")
-    assert reply is not None
-    assert engine._sender.sent
-    assert all(team_only for _, team_only in engine._sender.sent)
-
-
-@pytest.mark.asyncio
-async def test_spoken_orders_can_be_ignored():
-    engine = build_voice_engine(**{"voice.obey_commands": False})
-    engine.config.strategy.enabled = True
-    engine.config.strategy.round_start_only = False
-    engine.game_state.player.map_name = "de_mirage"
-    engine.config.voice.answer = "triggers"
-    engine.config.voice.trigger_words = ["bot"]
-    assert await engine.handle_voice("what is the plan here") is None
-
-
-@pytest.mark.asyncio
 async def test_nothing_listens_until_voice_is_turned_on():
     engine = build_engine()
     engine.config.voice.enabled = False
@@ -416,83 +357,6 @@ async def test_changing_the_voice_settings_builds_a_fresh_listener():
     assert engine.voice is not listener
 
 
-@pytest.mark.asyncio
-async def test_a_player_can_pick_the_personality_from_chat(tmp_path, monkeypatch):
-    monkeypatch.setenv("CS2BOT_CONFIG", str(tmp_path / "config.json"))
-    engine = build_engine()
-    reply = await engine.handle_message(chat(sender="Gavin", text="!persona toxic"))
-    assert engine.config.persona.name == "Angry and Toxic"
-    assert reply is not None and reply.delivered
-    assert "Angry and Toxic" in engine._sender.sent[-1][0]
-
-
-@pytest.mark.asyncio
-async def test_a_saved_persona_can_be_asked_for_by_name(tmp_path, monkeypatch):
-    monkeypatch.setenv("CS2BOT_CONFIG", str(tmp_path / "config.json"))
-    engine = build_engine()
-    engine.config.saved_personas = {
-        "Danish Caster": PersonaSettings(name="Danish Caster", description="You cast the game.")
-    }
-    await engine.handle_message(chat(sender="Gavin", text="!persona danish"))
-    assert engine.config.persona.name == "Danish Caster"
-
-
-@pytest.mark.asyncio
-async def test_asking_for_the_personalities_lists_them_without_changing_anything(tmp_path, monkeypatch):
-    monkeypatch.setenv("CS2BOT_CONFIG", str(tmp_path / "config.json"))
-    engine = build_engine()
-    before = engine.config.persona.name
-    await engine.handle_message(chat(sender="Gavin", text="!persona"))
-    said = " ".join(line for line, _ in engine._sender.sent)
-    assert "Coach" in said and "Angry and Toxic" in said
-    assert all(len(line) <= engine.config.game.chat_char_limit for line, _ in engine._sender.sent)
-    assert engine.config.persona.name == before
-
-
-@pytest.mark.asyncio
-async def test_a_persona_nobody_has_is_answered_only_when_it_was_an_order(tmp_path, monkeypatch):
-    monkeypatch.setenv("CS2BOT_CONFIG", str(tmp_path / "config.json"))
-    engine = build_engine()
-    await engine.handle_message(chat(sender="Gavin", text="!persona astronaut"))
-    # Not a preset, so the bot becomes exactly what was asked for.
-    assert "ok, astronaut it is" in " ".join(line for line, _ in engine._sender.sent)
-    assert engine.config.persona.description.startswith("You are astronaut.")
-    # "be careful" is a teammate talking, so it gets an ordinary reply instead of a complaint.
-    engine._sender.sent.clear()
-    reply = await engine.handle_message(chat(sender="Gavin", text="be careful"))
-    assert reply is not None
-    assert "no persona" not in engine._sender.sent[-1][0]
-
-
-@pytest.mark.asyncio
-async def test_persona_orders_are_only_taken_from_the_chosen_chat(tmp_path, monkeypatch):
-    monkeypatch.setenv("CS2BOT_CONFIG", str(tmp_path / "config.json"))
-    engine = build_engine(**{"strategy.listen_channel": "team"})
-    before = engine.config.persona.name
-    await engine.handle_message(chat(sender="enemy", text="!persona toxic"))
-    assert engine.config.persona.name == before
-    assert not engine._sender.sent
-
-
-@pytest.mark.asyncio
-async def test_persona_orders_can_be_switched_off(tmp_path, monkeypatch):
-    monkeypatch.setenv("CS2BOT_CONFIG", str(tmp_path / "config.json"))
-    engine = build_engine(**{"strategy.obey_persona_commands": False})
-    before = engine.config.persona.name
-    await engine.handle_message(chat(sender="Gavin", text="!persona toxic"))
-    assert engine.config.persona.name == before
-
-
-@pytest.mark.asyncio
-async def test_a_spoken_persona_order_is_answered_in_team_chat(tmp_path, monkeypatch):
-    monkeypatch.setenv("CS2BOT_CONFIG", str(tmp_path / "config.json"))
-    engine = build_voice_engine()
-    engine.config.strategy.reply_channel = "all"
-    await engine.handle_voice("bot switch to the coach persona")
-    assert engine.config.persona.name == "Coach"
-    assert engine._sender.sent[-1][1] is True
-
-
 def test_the_mock_backend_is_not_warmed_and_a_reply_is_not_held_back():
     import asyncio
 
@@ -510,16 +374,6 @@ def test_the_mock_backend_is_not_warmed_and_a_reply_is_not_held_back():
         await engine.stop()
 
     asyncio.run(run())
-
-
-@pytest.mark.asyncio
-async def test_a_player_can_rewrite_the_personality_in_their_own_words(tmp_path, monkeypatch):
-    monkeypatch.setenv("CS2BOT_CONFIG", str(tmp_path / "config.json"))
-    engine = build_engine()
-    engine.config.strategy.enabled = True
-    reply = await engine.handle_message(chat(sender="Gavin", text="you are now a friendly operator"))
-    assert reply is not None
-    assert "friendly operator" in engine.config.persona.description
 
 
 @pytest.mark.asyncio
@@ -547,56 +401,6 @@ async def test_reply_with_picks_text_voice_or_both(tmp_path, monkeypatch):
     engine.last_reply_at = 0
     await engine.handle_message(chat(sender="Gavin", text="where now?", channel=ChatChannel.TEAM))
     assert len(said) == 2 and len(engine._sender.sent) == 2
-
-
-@pytest.mark.asyncio
-async def test_the_bot_starts_a_conversation_when_it_goes_quiet(tmp_path, monkeypatch):
-    monkeypatch.setenv("CS2BOT_CONFIG", str(tmp_path / "config.json"))
-    engine = build_engine()
-    engine.config.initiative.enabled = True
-    engine.config.initiative.chance = 1.0
-    engine.config.initiative.when_quiet_seconds = 1.0
-    engine.config.initiative.on_round_start = False
-    engine.config.initiative.on_death = False
-    engine._last_activity_at -= 5
-    await engine.maybe_initiate()
-    assert len(engine._sender.sent) == 1 and engine._sender.sent[-1][1] is True
-    assert engine.history[-1].is_self
-    # The gap stops it from doing it again straight away.
-    engine._last_activity_at -= 5
-    await engine.maybe_initiate()
-    assert len(engine._sender.sent) == 1
-
-
-@pytest.mark.asyncio
-async def test_the_bot_stays_silent_on_its_own_unless_told_to(tmp_path, monkeypatch):
-    monkeypatch.setenv("CS2BOT_CONFIG", str(tmp_path / "config.json"))
-    engine = build_engine()
-    engine.config.initiative.when_quiet_seconds = 1.0
-    engine._last_activity_at -= 5
-    await engine.maybe_initiate()
-    assert not engine._sender.sent
-
-
-@pytest.mark.asyncio
-async def test_each_model_picks_what_it_answers(tmp_path, monkeypatch):
-    monkeypatch.setenv("CS2BOT_CONFIG", str(tmp_path / "config.json"))
-    engine = build_engine()
-    engine.config.behavior.cooldown_seconds = 0
-    llm = engine.config.llm
-    llm.chat_answers_text = False
-    llm.speech_enabled = False
-    assert engine.listens_to_voice and not engine.answers_text
-    assert await engine.handle_message(chat(sender="Gavin", text="what do we do now?")) is None
-    assert engine._sender.sent == []
-    llm.chat_answers_text = True
-    llm.chat_answers_voice = False
-    assert not engine.listens_to_voice and engine.answers_text
-    assert await engine.handle_message(chat(sender="Gavin", text="what do we do now?")) is not None
-    llm.chat_enabled = False
-    llm.speech_enabled = True
-    llm.speech_answers_text = False
-    assert engine.answers_voice and not engine.answers_text
 
 
 @pytest.mark.asyncio
@@ -645,7 +449,6 @@ async def test_typed_reply_is_reworded_and_capped_before_it_is_spoken():
 @pytest.mark.asyncio
 async def test_spoken_token_budget_fits_the_word_cap():
     engine = build_engine()
-    engine.config.generation.auto_from_intelligence = False
     engine.config.generation.max_tokens = 20
     assert engine._speech_params(engine._sampling_params()).max_tokens == 96
     engine.config.speech_max_words = 10

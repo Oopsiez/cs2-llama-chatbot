@@ -468,22 +468,18 @@ def test_ollama_gpu_layers_follow_the_placement():
     assert ollama_gpu_layers(LLMSettings()) is None
 
 
-def test_speech_persona_and_model_are_separate_only_when_asked():
+def test_speech_persona_is_separate_only_when_asked():
     from cs2bot.config import AppConfig, LLMSettings, PersonaSettings
     from cs2bot.engine import Engine
 
-    config = AppConfig(llm=LLMSettings(backend="ollama", ollama_model="a", speech_ollama_model="b"))
-    engine = Engine(config)
+    engine = Engine(AppConfig(llm=LLMSettings(backend="mock")))
     assert engine.speech_config.persona.name == engine.config.persona.name
     assert engine.speech_config.persona.max_reply_chars == 0  # spoken lines are not typed, so no cap
-    assert engine.speech_backend is not engine.backend
-    assert engine.speech_backend.model == "b"  # type: ignore[attr-defined]
 
     config = AppConfig(speech_same_persona=False, speech_persona=PersonaSettings(name="Voice"))
     engine = Engine(config)
     assert engine.speech_config.persona.name == "Voice"
     assert engine.config.persona.name != "Voice"
-    assert engine.speech_backend is engine.backend
     assert engine.speech_differs
 
 

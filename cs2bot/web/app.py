@@ -1,34 +1,29 @@
-"""FastAPI control panel: config, live activity feed and the CS2 GSI endpoint."""
+"""FastAPI control panel: config, live activity feed and tests."""
 
 from __future__ import annotations
 
 import asyncio
 import contextlib
 import os
-import time
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from .. import RELEASE, gpu, server_update, speedtest
-from ..callouts import DEFAULT_RADIUS, Callout
 from ..config import AppConfig, PersonaSettings, config_path, load_config, save_config
 from ..elevate import relaunch_as_admin
 from ..engine import Engine
-from ..gamestate import gsi_endpoint, inspect_gsi_cfg, install_gsi_cfg
 from ..hardware import CS2_VRAM_RESERVE_GB, probe
 from ..identity import detect_name_from_line
 from ..llm import BACKENDS
 from ..llm.catalog import CHOICES, recommended, survey
-from ..models import LifeState
 from ..output import keyboard
 from ..parser import parse_chat_line
 from ..persona import PRESETS, build_system_prompt
 from ..rules import should_reply
-from ..snitch import where
 from ..voice import cable, process_loopback, tts
 from ..voice.audio import output_devices_report
 from ..voice.binds import detect_voice_key
@@ -113,10 +108,8 @@ def create_app(engine: Engine | None = None) -> FastAPI:
     async def list_catalog() -> dict[str, Any]:
         """The model picker's choices without probing the hardware."""
         return {
-        "models": [
-            {"label": c.label, "ollama": c.ollama, "speech_tier": c.speech_tier} for c in CHOICES
-        ]
-    }
+            "models": [{"label": c.label, "ollama": c.ollama, "speech_tier": c.speech_tier} for c in CHOICES]
+        }
 
     @app.post("/api/llm/pull")
     async def pull_model(payload: dict[str, Any]) -> dict[str, Any]:
@@ -217,58 +210,6 @@ def create_app(engine: Engine | None = None) -> FastAPI:
         await engine.apply_config(engine.config.model_copy(update={"saved_personas": saved}))
         return {"saved": sorted(saved)}
 
-    @app.get("/api/callouts")
-    async def list_callouts() -> dict[str, Any]:
-        player = engine.game_state.player
-        return {
-            "map": player.map_name,
-            "position": player.position.model_dump() if player.position else None,
-            "callout": where(player, engine.config.callouts),
-            "callouts": [c.model_dump() for c in engine.config.callouts.for_map(player.map_name)],
-            "maps": {name: len(v) for name, v in engine.config.callouts.maps.items()},
-        }
-
-    @app.post("/api/callouts")
-    async def record_callout(payload: dict[str, Any]) -> dict[str, Any]:
-        """Name the spot the player is standing in right now, as reported by GSI."""
-        name = str(payload.get("name") or "").strip()
-        if not name:
-            raise HTTPException(status_code=422, detail="callout name is required")
-        player = engine.game_state.player
-        map_name = str(payload.get("map") or player.map_name).strip()
-        if not map_name:
-            raise HTTPException(status_code=422, detail="no map yet - is GSI connected?")
-        if player.position is None:
-            raise HTTPException(
-                status_code=422,
-                detail=(
-                    "CS2 has not reported a position. Official matches only send it while you "
-                    "are spectating, so record callouts from a spectator slot, a private server "
-                    "or after you die - or press Check GSI if it never arrives at all."
-                ),
-            )
-        book = engine.config.callouts.model_copy(deep=True)
-        book.record(
-            map_name,
-            Callout(
-                name=name,
-                x=player.position.x,
-                y=player.position.y,
-                z=player.position.z,
-                radius=float(payload.get("radius") or DEFAULT_RADIUS),
-            ),
-        )
-        await engine.apply_config(engine.config.model_copy(update={"callouts": book}))
-        return {"map": map_name, "callouts": [c.model_dump() for c in book.for_map(map_name)]}
-
-    @app.delete("/api/callouts/{map_name}/{name}")
-    async def delete_callout(map_name: str, name: str) -> dict[str, Any]:
-        book = engine.config.callouts.model_copy(deep=True)
-        if not book.forget(map_name, name):
-            raise HTTPException(status_code=404, detail="unknown callout")
-        await engine.apply_config(engine.config.model_copy(update={"callouts": book}))
-        return {"map": map_name, "callouts": [c.model_dump() for c in book.for_map(map_name)]}
-
     @app.post("/api/parse")
     async def parse_lines(payload: dict[str, Any]) -> dict[str, Any]:
         """Paste raw console.log lines and see exactly what the bot makes of them."""
@@ -298,20 +239,6 @@ def create_app(engine: Engine | None = None) -> FastAPI:
             "own_name": engine.own_name,
             "name_source": engine.name_source,
         }
-
-    @app.get("/api/cheats")
-    async def cheats_status() -> dict[str, Any]:
-        return engine.cheat_status()
-
-    @app.post("/api/cheats/check")
-    async def cheats_check() -> dict[str, Any]:
-        """Ask CS2 who is in the match and look them up, without posting anything."""
-        return await engine.check_cheaters()
-
-    @app.post("/api/cheats/post")
-    async def cheats_post() -> dict[str, Any]:
-        posted, detail, lines = await engine.post_cheat_list()
-        return {"posted": posted, "detail": detail, "lines": lines}
 
     @app.post("/api/output/test")
     async def output_test() -> dict[str, Any]:
@@ -538,85 +465,17 @@ def create_app(engine: Engine | None = None) -> FastAPI:
         parsed = parse_chat_line(line, engine.own_name, engine.config.game.name_aliases)
         if parsed is None:
             raise HTTPException(status_code=422, detail="line is not recognised as CS2 chat")
-        message = engine.annotate(engine.flag_own_echo(engine.track_state(parsed)))
-        state_override = payload.get("local_state")
-        local_state = (
-            LifeState(state_override)
-            if state_override in {s.value for s in LifeState}
-            else engine.game_state.local_state(engine.config.dead_alive.assume_alive_without_gsi)
-        )
-        allowed, reason = should_reply(engine.config, message, local_state, engine.game_state.player)
+        message = engine.annotate(engine.flag_own_echo(parsed))
+        allowed, reason = should_reply(engine.config, message)
         result: dict[str, Any] = {
             "message": message.model_dump(mode="json"),
-            "local_state": local_state.value,
             "would_reply": allowed,
             "reason": reason,
-            "prompt": build_system_prompt(
-                engine.config, engine.game_state.player, local_state, message, engine.own_name
-            ),
+            "prompt": build_system_prompt(engine.config, message, engine.own_name),
         }
         if allowed and payload.get("generate", True):
-            result["reply"] = await engine.generate_reply(message, local_state)
+            result["reply"] = await engine.generate_reply(message)
         return result
-
-    @app.post("/api/gsi")
-    async def gsi(request: Request) -> JSONResponse:
-        payload = await request.json()
-        expected = engine.config.gsi.auth_token
-        if expected and (payload.get("auth") or {}).get("token") != expected:
-            raise HTTPException(status_code=401, detail="bad GSI token")
-        player = engine.game_state.update(payload)
-        engine.cheats.roster.observe_gsi(payload)
-        engine.bus.publish("gamestate", player.model_dump(mode="json"))
-        return JSONResponse({"ok": True})
-
-    @app.get("/api/gsi/status")
-    async def gsi_status() -> dict[str, Any]:
-        """Why GSI is not connected: the config on disk, and whether CS2 has ever posted."""
-        config = engine.config
-        endpoint = gsi_endpoint(config.web.port)
-        problems = inspect_gsi_cfg(config.game.cfg_dir, endpoint, config.gsi.auth_token)
-        player = engine.game_state.player
-        posted = player.updated_at > 0
-        if not problems and not posted:
-            problems.append(
-                "the config is installed but CS2 has never posted - restart CS2, since it only "
-                "reads GSI configs at startup"
-            )
-        elif not problems and player.is_stale:
-            problems.append(
-                f"CS2 last posted {int(time.time() - player.updated_at)}s ago - it is closed, or "
-                "the panel was restarted on a different port"
-            )
-        return {
-            "connected": not player.is_stale,
-            "endpoint": endpoint,
-            "problems": problems,
-            "seconds_since_post": round(time.time() - player.updated_at, 1) if posted else None,
-            "map": player.map_name,
-            "mode": player.mode,
-            "team": player.team.value,
-            "round_phase": player.round_phase,
-            "round_number": player.round_number,
-            "has_position": player.position is not None,
-            "note": (
-                "In Premier and other official matches CS2 reports your map, side, round phase "
-                "and health, which is everything strats and dead chat need. Position is only "
-                "sent while spectating, so callouts fill in once you die."
-            ),
-        }
-
-    @app.post("/api/gsi/install")
-    async def gsi_install() -> dict[str, str]:
-        cfg_dir = engine.config.game.cfg_dir
-        if not cfg_dir:
-            raise HTTPException(status_code=422, detail="set the CS2 cfg directory first")
-        endpoint = gsi_endpoint(engine.config.web.port)
-        try:
-            path = install_gsi_cfg(cfg_dir, endpoint, engine.config.gsi.auth_token)
-        except OSError as exc:
-            raise HTTPException(status_code=500, detail=str(exc)) from exc
-        return {"path": str(path), "endpoint": endpoint}
 
     @app.websocket("/ws")
     async def websocket(ws: WebSocket) -> None:
