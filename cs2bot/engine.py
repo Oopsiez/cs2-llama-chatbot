@@ -875,7 +875,6 @@ class Engine:
             "log_modified": modified.isoformat(timespec="seconds"),
         }
 
-    # ---- introspection ------------------------------------------------------------------------
     def status(self) -> dict[str, Any]:
         return {
             "version": __version__,
