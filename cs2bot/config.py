@@ -6,6 +6,7 @@ import json
 import os
 import platform
 from pathlib import Path
+from typing import Any
 
 from platformdirs import user_config_dir
 from pydantic import BaseModel, Field
@@ -241,11 +242,32 @@ def with_detected_paths(config: AppConfig) -> AppConfig:
     return config
 
 
+def _dropped_keys(saved: Any, current: Any) -> bool:
+    if not isinstance(saved, dict) or not isinstance(current, dict):
+        return False
+    return any(key not in current or _dropped_keys(value, current[key]) for key, value in saved.items())
+
+
+def _back_up_dropped_settings(path: Path, raw: str, config: AppConfig) -> None:
+    """Settings this version no longer has would be gone on the next save, so keep the file they
+    came from next to it: going back to the old version can then pick them up again."""
+    backup = path.with_suffix(".backup.json")
+    if backup.exists() or not _dropped_keys(json.loads(raw), config.model_dump(mode="json")):
+        return
+    try:
+        backup.write_text(raw, encoding="utf-8")
+    except OSError:
+        pass
+
+
 def load_config() -> AppConfig:
     path = config_path()
     if path.is_file():
         try:
-            return AppConfig.model_validate_json(path.read_text(encoding="utf-8"))
+            raw = path.read_text(encoding="utf-8")
+            config = AppConfig.model_validate_json(raw)
+            _back_up_dropped_settings(path, raw, config)
+            return config
         except (ValueError, OSError):
             backup = path.with_suffix(".invalid.json")
             try:
