@@ -9,11 +9,18 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from .. import RELEASE, gpu, server_update, speedtest
-from ..config import AppConfig, PersonaSettings, config_path, load_config, save_config
+from ..config import (
+    AppConfig,
+    PersonaSettings,
+    config_path,
+    load_config,
+    remove_legacy_gsi_cfg,
+    save_config,
+)
 from ..elevate import relaunch_as_admin
 from ..engine import Engine
 from ..hardware import CS2_VRAM_RESERVE_GB, probe
@@ -39,6 +46,7 @@ def create_app(engine: Engine | None = None) -> FastAPI:
 
     @contextlib.asynccontextmanager
     async def lifespan(app: FastAPI):
+        remove_legacy_gsi_cfg(engine.config)
         await engine.start()
         yield
         await engine.stop()
@@ -97,6 +105,11 @@ def create_app(engine: Engine | None = None) -> FastAPI:
         if changed:
             engine.log_note(f"settings applied: {', '.join(changed)}")
         return {"config": engine.config.model_dump(mode="json"), "changed": changed}
+
+    # CS2 only rereads its cfg folder at launch, so a game started under 1.x keeps posting here.
+    @app.post("/api/gsi", include_in_schema=False)
+    async def legacy_gsi() -> Response:
+        return Response(status_code=204)
 
     @app.post("/api/enabled")
     async def set_enabled(payload: dict[str, Any]) -> dict[str, Any]:

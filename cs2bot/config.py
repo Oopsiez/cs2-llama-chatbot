@@ -260,6 +260,21 @@ def _back_up_dropped_settings(path: Path, raw: str, config: AppConfig) -> None:
         pass
 
 
+LEGACY_GSI_CFG = "gamestate_integration_cs2bot.cfg"
+
+
+def remove_legacy_gsi_cfg(config: AppConfig) -> bool:
+    """1.x installed a Game State Integration file that keeps CS2 posting match data at the
+    panel. 2.0 has no use for it, so take it back out of CS2's cfg folder."""
+    if not config.game.cfg_dir:
+        return False
+    try:
+        (Path(config.game.cfg_dir) / LEGACY_GSI_CFG).unlink()
+    except OSError:
+        return False
+    return True
+
+
 def load_config() -> AppConfig:
     path = config_path()
     if path.is_file():

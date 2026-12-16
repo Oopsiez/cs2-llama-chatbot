@@ -276,3 +276,17 @@ def test_panels_are_siblings_not_nested():
     parser.feed((Path(cs2bot.web.__file__).parent / "static" / "index.html").read_text(encoding="utf-8"))
     assert parser.nested == []
     assert parser.stack == []
+
+
+def test_a_game_still_running_1x_gsi_gets_a_quiet_answer(client):
+    assert client.post("/api/gsi", json={"provider": {}}).status_code == 204
+
+
+def test_the_1x_gsi_file_is_removed_from_cs2(tmp_path):
+    from cs2bot.config import LEGACY_GSI_CFG, AppConfig, remove_legacy_gsi_cfg
+
+    (tmp_path / LEGACY_GSI_CFG).write_text("x", encoding="utf-8")
+    (tmp_path / "autoexec.cfg").write_text("x", encoding="utf-8")
+    assert remove_legacy_gsi_cfg(AppConfig(game={"cfg_dir": str(tmp_path)}))
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["autoexec.cfg"]
+    assert not remove_legacy_gsi_cfg(AppConfig(game={"cfg_dir": str(tmp_path)}))
