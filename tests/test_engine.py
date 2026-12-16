@@ -663,3 +663,68 @@ async def test_a_personality_change_forgets_what_the_old_one_said():
     await engine.apply_config(updated, persist=False)
     assert [m.sender for m in engine.history] == ["Gavin"]
     assert engine.recent_replies == []
+
+
+@pytest.mark.asyncio
+async def test_chat_that_piles_up_behind_a_slow_reply_is_thinned_not_answered_late():
+    import asyncio
+
+    engine = build_engine(**{"behavior.reply_probability": 1.0})
+    gate = asyncio.Event()
+    answered: list[str] = []
+
+    async def generate(turns, params):
+        answered.append(turns[-1].content)
+        await gate.wait()
+        return "on it"
+
+    engine.backend.generate = generate
+    engine._reply_worker = asyncio.create_task(engine._work_replies())
+    try:
+        await engine._dispatch(chat(text="first"))
+        await asyncio.sleep(0.01)
+        assert engine.busy_replying
+        for text in ("second", "third", "fourth"):
+            await engine._dispatch(chat(text=text))
+        await engine._dispatch(chat(text="ancient", timestamp=time.time() - 60))
+        gate.set()
+        while engine.busy_replying:
+            await asyncio.sleep(0.01)
+    finally:
+        engine._reply_worker.cancel()
+    assert len(answered) == 1 and "first" in answered[0]
+    assert [m.text for m in engine.history if not m.is_self][-5:] == [
+        "first",
+        "second",
+        "third",
+        "fourth",
+        "ancient",
+    ]
+
+
+@pytest.mark.asyncio
+async def test_the_newest_waiting_line_is_still_answered():
+    import asyncio
+
+    engine = build_engine(**{"behavior.reply_probability": 1.0})
+    gate = asyncio.Event()
+    answered: list[str] = []
+
+    async def generate(turns, params):
+        answered.append(turns[-1].content)
+        await gate.wait()
+        return ["rotate to b now", "nice one, saving my rifle"][len(answered) - 1]
+
+    engine.backend.generate = generate
+    engine._reply_worker = asyncio.create_task(engine._work_replies())
+    try:
+        await engine._dispatch(chat(text="first"))
+        await asyncio.sleep(0.01)
+        await engine._dispatch(chat(text="second"))
+        await engine._dispatch(chat(text="latest"))
+        gate.set()
+        while engine.busy_replying:
+            await asyncio.sleep(0.01)
+    finally:
+        engine._reply_worker.cancel()
+    assert len(answered) == 2 and "latest" in answered[1]

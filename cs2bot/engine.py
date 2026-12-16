@@ -118,6 +118,11 @@ class Engine:
         self.cheats = CheatChecker()
         self._cheat_probe_at = float("-inf")
         self._cheat_task: asyncio.Task[None] | None = None
+        # Replies are made one at a time, off the log loop: whatever queues up behind a slow one
+        # is thinned out instead of being answered a minute late, one line after another.
+        self._inbox: asyncio.Queue[tuple[ChatMessage, float]] = asyncio.Queue()
+        self._reply_worker: asyncio.Task[None] | None = None
+        self._replying = False
         self.lines_seen = 0
         self.last_generation_repeated = False
         self.last_error: str = ""
@@ -438,17 +443,21 @@ class Engine:
     async def start(self) -> None:
         if self._task is None or self._task.done():
             self._task = asyncio.create_task(self._run(), name="cs2bot-loop")
+        if self._reply_worker is None or self._reply_worker.done():
+            self._reply_worker = asyncio.create_task(self._work_replies(), name="cs2bot-replies")
         self.warm_llm()
 
     async def stop(self) -> None:
-        for task in (self._task, self._warm_task, self._cheat_task):
+        for task in (self._task, self._warm_task, self._cheat_task, self._reply_worker):
             if task is not None:
                 task.cancel()
                 try:
                     await task
                 except asyncio.CancelledError:
                     pass
-        self._task = self._warm_task = self._cheat_task = None
+        self._task = self._warm_task = self._cheat_task = self._reply_worker = None
+        self._inbox = asyncio.Queue()
+        self._replying = False
         if self._tailer is not None:
             self._tailer.close()
             self._tailer = None
@@ -491,8 +500,9 @@ class Engine:
                 self._note_identity(line)
                 self.cheats.roster.observe_line(line)
                 continue
-            await self.handle_message(message)
-        if source != "cs2":
+            await self._dispatch(message)
+        if source != "cs2" or self.busy_replying:
+            # Unprompted lines wait while a reply is being made: the model does one thing at a time.
             return
         await self._maybe_ask_for_name()
         await self.maybe_call_strategy()
@@ -668,13 +678,44 @@ class Engine:
                 self.log_note(f"skipped (heard {age:.0f} s ago, too late to answer): {utterance.text}")
                 self.bus.publish("skipped", {"sender": "voice", "reason": f"transcribed {age:.0f} s late"})
                 continue
-            started = time.perf_counter()
-            reply = await self.handle_voice(utterance.text, utterance.source)
-            if reply is not None:
-                self.log_note(
-                    f"answered {time.time() - utterance.heard_at:.0f} s after they spoke "
-                    f"(transcribing {age:.0f} s, replying {time.perf_counter() - started:.0f} s)"
-                )
+            message = self.voice_message(utterance.text, utterance.source, utterance.heard_at)
+            if message is not None:
+                await self._dispatch(message, heard_at=utterance.heard_at)
+
+    async def _dispatch(self, message: ChatMessage, heard_at: float = 0.0) -> None:
+        """Hand a message to the reply worker, or answer it here when the worker is not running."""
+        if self._reply_worker is None or self._reply_worker.done():
+            await self._answer(message, heard_at, superseded=False)
+            return
+        self._inbox.put_nowait((message, heard_at))
+
+    async def _work_replies(self) -> None:
+        while True:
+            message, heard_at = await self._inbox.get()
+            self._replying = True
+            try:
+                await self._answer(message, heard_at, superseded=not self._inbox.empty())
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:  # one bad reply must not stop the rest
+                self.last_error = f"{type(exc).__name__}: {exc}"
+                self.bus.publish("error", {"message": self.last_error})
+            finally:
+                self._replying = False
+
+    async def _answer(self, message: ChatMessage, heard_at: float, superseded: bool) -> None:
+        started = time.perf_counter()
+        reply = await self.handle_message(message, superseded=superseded)
+        if reply is not None and heard_at:
+            self.log_note(
+                f"answered {time.time() - heard_at:.0f} s after they spoke "
+                f"(replying {time.perf_counter() - started:.0f} s)"
+            )
+
+    @property
+    def busy_replying(self) -> bool:
+        """A reply is being made, or chat is waiting for one."""
+        return self._replying or not self._inbox.empty()
 
     @property
     def listens_to_voice(self) -> bool:
@@ -722,20 +763,24 @@ class Engine:
         typed path uses; only the routing is fixed, because voice comms are team-only and an
         answer in all chat would be talking to the wrong five people.
         """
+        message = self.voice_message(text, source)
+        return None if message is None else await self.handle_message(message)
+
+    def voice_message(self, text: str, source: str = "", heard_at: float = 0.0) -> ChatMessage | None:
+        """A transcript as a team-chat message; None when it is too short to answer."""
         text = " ".join(text.split())
         where = source.removeprefix("hearing ").strip()
         self.log_note(f"heard [{where}]: {text}" if where else f"heard: {text}")
         if len(text.split()) < self.config.voice.min_words:
             return None
-        return await self.handle_message(
-            ChatMessage(
-                raw=text,
-                sender=VOICE_SPEAKER,
-                text=text,
-                channel=ChatChannel.TEAM,
-                source=MessageSource.VOICE,
-                sender_team=self.game_state.player.team,
-            )
+        return ChatMessage(
+            raw=text,
+            sender=VOICE_SPEAKER,
+            text=text,
+            channel=ChatChannel.TEAM,
+            source=MessageSource.VOICE,
+            sender_team=self.game_state.player.team,
+            timestamp=heard_at or time.time(),
         )
 
     def voice_status(self) -> dict[str, Any]:
@@ -771,7 +816,12 @@ class Engine:
 
     # ---- message handling -------------------------------------------------------
 
-    async def handle_message(self, message: ChatMessage) -> BotReply | None:
+    async def handle_message(self, message: ChatMessage, superseded: bool = False) -> BotReply | None:
+        """Record a chat line and answer it if the settings say to.
+
+        `superseded`: newer chat arrived while this one waited, so it is only answered when it
+        was meant for the bot.
+        """
         self._last_activity_at = time.monotonic()
         message = self.annotate(self.flag_own_echo(self.track_state(message)))
         self.history.append(message)
@@ -813,6 +863,14 @@ class Engine:
             or (message.addressed_to_me and self.config.behavior.always_reply_when_addressed)
             or (message.is_voice and is_question(message.text))
         )
+
+        age = time.time() - message.timestamp
+        limit = self.config.behavior.max_reply_age
+        too_old = limit > 0 and age > limit
+        if (superseded and not urgent) or too_old:
+            reason = f"{age:.0f} s old, too late to answer" if too_old else "newer chat came in"
+            self.bus.publish("skipped", {"message": message.model_dump(mode="json"), "reason": reason})
+            return None
 
         now = time.monotonic()
         cooldown, last = self._cooldown_for(message)

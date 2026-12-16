@@ -145,6 +145,9 @@ async def _reply(engine: Engine) -> Stage:
     stage.done("")
     words = len(text.split())
     rate = words / stage.seconds if stage.seconds else 0.0
+    stats: dict[str, float] = getattr(engine.backend, "last_stats", {}) or {}
+    if stats.get("tokens") and stats.get("eval_s"):
+        return _reply_from_stats(stage, text, stats)
     if stage.seconds <= 3:
         verdict = "fine"
     elif rate < 3:
@@ -155,6 +158,35 @@ async def _reply(engine: Engine) -> Stage:
             "server, not hardware"
         )
     return stage.done(f"{words} words, {rate:.1f} words/s: {text.strip()[:80]!r}", verdict)
+
+
+def _reply_from_stats(stage: Stage, text: str, stats: dict[str, float]) -> Stage:
+    """Split the wait the way Ollama measured it: loading, reading the prompt, writing."""
+    token_rate = stats["tokens"] / stats["eval_s"]
+    load, prompt, writing = stats.get("load_s", 0.0), stats.get("prompt_s", 0.0), stats["eval_s"]
+    other = max(0.0, stage.seconds - load - prompt - writing)
+    detail = (
+        f"{token_rate:.0f} tokens/s writing {stats['tokens']:.0f} tokens ({writing:.1f} s), "
+        f"prompt {stats.get('prompt_tokens', 0):.0f} tokens ({prompt:.1f} s), "
+        f"loading {load:.1f} s, other {other:.1f} s: {text.strip()[:60]!r}"
+    )
+    if stage.seconds <= 3:
+        verdict = "fine"
+    elif load >= max(1.0, stage.seconds / 2):
+        verdict = (
+            "most of the wait was Ollama loading the model again - it was dropped from memory "
+            "or reloaded with different settings (another program, or a second model, using the card)"
+        )
+    elif token_rate < 15:
+        verdict = "slow token rate - the model is on the CPU or the card is shared with CS2 (hardware)"
+    elif prompt >= stage.seconds / 2:
+        verdict = "reading the prompt takes the time - a long persona or chat history"
+    else:
+        verdict = (
+            "tokens come fast but the call still took long - waiting on the network or a busy "
+            "server, not hardware"
+        )
+    return stage.done(detail, verdict)
 
 
 async def _speech_rewrite(engine: Engine) -> Stage:
@@ -189,7 +221,8 @@ def _transcribe(engine: Engine) -> Stage:
         transcriber.load()
         load_seconds = time.perf_counter() - load_started
         started = time.perf_counter()
-        transcriber.transcribe([0.0] * int(_CLIP_SECONDS * audio.SAMPLE_RATE))
+        # Without the voice filter: on silence it skips the model entirely and times nothing.
+        transcriber.transcribe([0.0] * int(_CLIP_SECONDS * audio.SAMPLE_RATE), vad=False)
         run_seconds = time.perf_counter() - started
     except Exception as exc:
         return stage.failed(exc)

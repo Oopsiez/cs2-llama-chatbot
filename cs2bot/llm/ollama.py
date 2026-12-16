@@ -33,6 +33,8 @@ class OllamaBackend(LLMBackend):
         self.base_url = base_url.rstrip("/")
         self.model = model
         self.num_thread = num_thread
+        # Ollama's own timings for the last reply, in seconds and tokens, for the speed test.
+        self.last_stats: dict[str, float] = {}
         headers = {"Authorization": f"Bearer {api_key}"} if api_key.strip() else {}
         self._client = httpx.AsyncClient(
             base_url=self.base_url, timeout=timeout, headers=headers, verify=verify_tls
@@ -47,6 +49,13 @@ class OllamaBackend(LLMBackend):
         text = str(exc).strip()
         return f"{type(exc).__name__} talking to {self.base_url}" + (f": {text}" if text else "")
 
+    def _load_options(self) -> dict[str, int]:
+        """The options that decide how the weights are loaded: a call that differs reloads them."""
+        return {
+            **({"num_thread": self.num_thread} if self.num_thread else {}),
+            **({"num_gpu": self.num_gpu} if self.num_gpu is not None else {}),
+        }
+
     async def generate(self, turns: list[ChatTurn], params: SamplingParams) -> str:
         payload = {
             "model": self.model,
@@ -56,8 +65,7 @@ class OllamaBackend(LLMBackend):
             "keep_alive": "30m",
             "messages": [{"role": t.role, "content": t.content} for t in turns],
             "options": {
-                **({"num_thread": self.num_thread} if self.num_thread else {}),
-                **({"num_gpu": self.num_gpu} if self.num_gpu is not None else {}),
+                **self._load_options(),
                 "temperature": params.temperature,
                 "top_p": params.top_p,
                 "top_k": params.top_k,
@@ -72,6 +80,13 @@ class OllamaBackend(LLMBackend):
         except httpx.HTTPError as exc:
             raise LLMError(f"Ollama request failed - {self._why(exc)}") from exc
         data = response.json()
+        self.last_stats = {
+            "load_s": data.get("load_duration", 0) / 1e9,
+            "prompt_tokens": data.get("prompt_eval_count", 0),
+            "prompt_s": data.get("prompt_eval_duration", 0) / 1e9,
+            "tokens": data.get("eval_count", 0),
+            "eval_s": data.get("eval_duration", 0) / 1e9,
+        }
         return strip_special_tokens(data.get("message", {}).get("content") or "")
 
     async def health(self) -> str:
@@ -124,7 +139,9 @@ class OllamaBackend(LLMBackend):
         try:
             # An empty prompt makes the server load the model and answer with nothing.
             response = await self._client.post(
-                "/api/generate", json={"model": self.model, "keep_alive": "30m"}, timeout=300
+                "/api/generate",
+                json={"model": self.model, "keep_alive": "30m", "options": self._load_options()},
+                timeout=300,
             )
             response.raise_for_status()
         except httpx.HTTPError as exc:

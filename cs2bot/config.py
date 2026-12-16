@@ -122,6 +122,7 @@ class BehaviorSettings(BaseModel):
     only_reply_when_addressed: bool = False
     always_reply_when_addressed: bool = True  # bypass triggers, cooldown and the probability roll
     reply_delay: float = 1.0  # seconds to wait before answering
+    max_reply_age: float = 20.0  # chat older than this when its turn comes is not answered; 0 = no limit
     humanized_typing: bool = False  # ignore reply_delay, take as long as typing it would
     typing_simulation: bool = True
     typing_delay_per_char: float = 0.02
@@ -244,7 +245,7 @@ class VoiceSettings(BaseModel):
     min_words: int = 2  # ignore one-word transcripts, which are usually noise
     # A transcript older than this when it is finally ready is dropped instead of answered to a
     # conversation that has moved on. 0 answers everything no matter how late.
-    stale_seconds: float = 90.0
+    stale_seconds: float = 20.0
     # How loud speech has to be before it is transcribed at all. Raise it if gunfire is being
     # sent to the model, lower it if a quiet teammate is being missed.
     noise_floor: float = 0.006

@@ -342,3 +342,15 @@ def test_the_speed_test_times_every_stage_and_names_the_slow_one(client):
     assert body["report"].startswith("CS2 Chatbot")
     assert "summary:" in body["report"]
     assert body["machine"]["cores"] >= 1
+
+
+def test_the_speed_test_blames_a_reload_when_ollama_says_loading_took_the_time():
+    from cs2bot.speedtest import Stage, _reply_from_stats
+
+    stage = Stage("one typed reply from the chat model")
+    stage._started -= 4.7
+    stage.done("")
+    stats = {"load_s": 3.9, "prompt_tokens": 30, "prompt_s": 0.1, "tokens": 15, "eval_s": 0.2}
+    result = _reply_from_stats(stage, "rotate B", stats)
+    assert result.detail.startswith("75 tokens/s writing 15 tokens")
+    assert "loading the model again" in result.verdict

@@ -168,7 +168,7 @@ class WhisperTranscriber:
             model = WhisperModel(self.model_name, device="cpu", compute_type="int8")
         self._model = cast(_WhisperModel, model)
 
-    def transcribe(self, samples: Sequence[float]) -> str:
+    def transcribe(self, samples: Sequence[float], *, vad: bool = True) -> str:
         import numpy as np
 
         self.load()
@@ -180,7 +180,7 @@ class WhisperTranscriber:
             np.asarray(samples, dtype=np.float32),
             language=self.language or None,
             beam_size=self.beam_size,
-            vad_filter=True,
+            vad_filter=vad,
             condition_on_previous_text=False,
             no_speech_threshold=NO_SPEECH_LIMIT,
             log_prob_threshold=LOGPROB_LIMIT,
