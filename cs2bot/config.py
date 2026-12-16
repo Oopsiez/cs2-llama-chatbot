@@ -252,11 +252,11 @@ def _back_up_dropped_settings(path: Path, raw: str, config: AppConfig) -> None:
     """Settings this version no longer has would be gone on the next save, so keep the file they
     came from next to it: going back to the old version can then pick them up again."""
     backup = path.with_suffix(".backup.json")
-    if backup.exists() or not _dropped_keys(json.loads(raw), config.model_dump(mode="json")):
-        return
     try:
+        if backup.exists() or not _dropped_keys(json.loads(raw), config.model_dump(mode="json")):
+            return
         backup.write_text(raw, encoding="utf-8")
-    except OSError:
+    except (OSError, ValueError):
         pass
 
 
@@ -266,14 +266,15 @@ def load_config() -> AppConfig:
         try:
             raw = path.read_text(encoding="utf-8")
             config = AppConfig.model_validate_json(raw)
-            _back_up_dropped_settings(path, raw, config)
-            return config
         except (ValueError, OSError):
             backup = path.with_suffix(".invalid.json")
             try:
                 path.replace(backup)
             except OSError:
                 pass
+        else:
+            _back_up_dropped_settings(path, raw, config)
+            return config
     return with_detected_paths(AppConfig())
 
 
