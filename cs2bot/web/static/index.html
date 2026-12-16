@@ -493,6 +493,22 @@
       <div class="actions"><button class="action primary" id="sim-run">Generate</button></div>
       <div class="result" id="sim-output">—</div>
       <div class="divider"></div>
+      <label>Real reply timing <span class="hint">every reply the bot makes is timed from the moment it
+        heard the line until it was typed, spoken and seen back in chat, and written to reply_timing.log. Play a
+        match, then copy the log and paste it to the developer. "Send a test line" pushes a line through the same
+        path (it really types and speaks in game).</span></label>
+      <div class="row">
+        <label>Test line<input type="text" id="timing-line" value="hey are you there?" /></label>
+        <label class="check"><input type="checkbox" id="timing-voice" /><span>As if heard over voice</span></label>
+      </div>
+      <div class="actions">
+        <button class="action primary" id="timing-run">Send a test line</button>
+        <button class="action" id="timing-log">Show log file</button>
+        <button class="action" id="timing-copy">Copy</button>
+        <span class="note" id="timing-note"></span>
+      </div>
+      <pre class="result" id="timing-output">no replies timed yet</pre>
+      <div class="divider"></div>
       <label>Speed test <span class="hint">times every stage of a reply on this PC - model load, a typed reply,
         the speech reword, Whisper, the voice engine, key presses - and says which one is slow and whether
         that is hardware or something else. Takes up to a minute. Copy the report and paste it to the developer.</span></label>

@@ -8,11 +8,12 @@ import time
 from collections import deque
 from dataclasses import replace
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any
 
 from . import RELEASE, __version__
-from .config import AppConfig, chat_log_path, fallback_log_path, load_config, save_config
-from .echo import EchoGuard
+from .config import AppConfig, chat_log_path, config_path, fallback_log_path, load_config, save_config
+from .echo import EchoGuard, echo_key
 from .events import EventBus
 from .humanize import first_sentences, first_words, for_speech, humanize
 from .identity import addressed_to, detect_name_from_line
@@ -26,6 +27,7 @@ from .output import ChatSender, build_sender
 from .parser import parse_chat_line
 from .persona import build_spoken_rewrite_turns, build_turns
 from .rules import is_question, should_reply
+from .timing import PROBE_MARK, ReplyTiming
 from .voice import VoiceListener, model_is_cached, whisper_missing
 from .voice.audio import SAMPLE_RATE, loopback_missing
 from .voice.segment import Segmenter
@@ -40,6 +42,7 @@ REPLY_WINDOW_SECONDS = 25.0
 # Raw console lines kept for the panel's log view, so "it sees nothing" can be told apart from
 # "it sees the lines and does not recognise them as chat".
 RAW_LINE_MEMORY = 200
+TIMING_MEMORY = 30
 # A name seen this soon after asking the game for it came from the answer, not from play.
 PROBE_ANSWER_SECONDS = 5.0
 # What the self-test makes CS2 print, and how long it waits for that to reach the console log.
@@ -48,6 +51,11 @@ SELF_TEST_SECONDS = 4.0
 # Who a transcript is attributed to. Voices cannot be told apart in the speaker mix, so the bot
 # is honest about that instead of guessing a teammate's name.
 VOICE_SPEAKER = "voice"
+
+
+def timing_log_path() -> Path:
+    """Where every reply's timing is written, next to config.json and cs2bot.log."""
+    return config_path().parent / "reply_timing.log"
 
 
 class Engine:
@@ -69,7 +77,11 @@ class Engine:
         self.recent_lines: deque[dict[str, Any]] = deque(maxlen=RAW_LINE_MEMORY)
         # Replies are made one at a time, off the log loop: whatever queues up behind a slow one
         # is thinned out instead of being answered a minute late, one line after another.
-        self._inbox: asyncio.Queue[tuple[ChatMessage, float]] = asyncio.Queue()
+        self._inbox: asyncio.Queue[tuple[ChatMessage, float, float]] = asyncio.Queue()
+        self.timings: deque[ReplyTiming] = deque(maxlen=TIMING_MEMORY)
+        self._timing: ReplyTiming | None = None
+        self._skip_reason = ""
+        self._timing_log_started = False
         self._reply_worker: asyncio.Task[None] | None = None
         self._replying = False
         self.lines_seen = 0
@@ -195,9 +207,23 @@ class Engine:
         """
         if message.is_self or not self.echo.is_echo(message.text):
             return message
+        self._note_seen_in_chat(message.text)
         if not self.own_name and self.config.game.auto_detect_name:
             self._learn_name(message.sender, "your own reply in chat")
         return message.model_copy(update={"is_self": True, "addressed_to_me": False, "mention_reason": ""})
+
+    def _note_seen_in_chat(self, text: str) -> None:
+        """The reply came back out of console.log: that is when players can read it."""
+        current = self._timing
+        if current is not None and current.typed_at and current.seen_after is None:
+            current.mark_seen()
+            return
+        key = echo_key(text)
+        for timing in reversed(self.timings):
+            if timing.reply and echo_key(timing.reply) == key:
+                if timing.mark_seen():
+                    self.bus.publish("timing", timing.to_dict())
+                return
 
     def annotate(self, message: ChatMessage) -> ChatMessage:
         """Mark whether the sender is talking to the user."""
@@ -395,7 +421,7 @@ class Engine:
             if message is None:
                 self._note_identity(line)
                 continue
-            await self._dispatch(message)
+            await self._dispatch(message, heard_at=time.time())
         if source == "cs2" and not self.busy_replying:
             await self._maybe_ask_for_name()
 
@@ -404,16 +430,16 @@ class Engine:
     async def _dispatch(self, message: ChatMessage, heard_at: float = 0.0) -> None:
         """Hand a message to the reply worker, or answer it here when the worker is not running."""
         if self._reply_worker is None or self._reply_worker.done():
-            await self._answer(message, heard_at, superseded=False)
+            await self._answer(message, heard_at, time.time(), superseded=False)
             return
-        self._inbox.put_nowait((message, heard_at))
+        self._inbox.put_nowait((message, heard_at, time.time()))
 
     async def _work_replies(self) -> None:
         while True:
-            message, heard_at = await self._inbox.get()
+            message, heard_at, queued_at = await self._inbox.get()
             self._replying = True
             try:
-                await self._answer(message, heard_at, superseded=not self._inbox.empty())
+                await self._answer(message, heard_at, queued_at, superseded=not self._inbox.empty())
             except asyncio.CancelledError:
                 raise
             except Exception as exc:  # one bad reply must not stop the rest
@@ -422,14 +448,78 @@ class Engine:
             finally:
                 self._replying = False
 
-    async def _answer(self, message: ChatMessage, heard_at: float, superseded: bool) -> None:
-        started = time.perf_counter()
-        reply = await self.handle_message(message, superseded=superseded)
-        if reply is not None and heard_at:
-            self.log_note(
-                f"answered {time.time() - heard_at:.0f} s after they spoke "
-                f"(replying {time.perf_counter() - started:.0f} s)"
-            )
+    async def _answer(
+        self, message: ChatMessage, heard_at: float, queued_at: float, superseded: bool
+    ) -> None:
+        timing = ReplyTiming.begin(message, heard_at, queued_at)
+        self._timing, self._skip_reason = timing, ""
+        reply: BotReply | None = None
+        try:
+            reply = await self.handle_message(message, superseded=superseded)
+        finally:
+            self._timing = None
+            if reply is not None:
+                timing.finish(reply.text, "sent" if reply.delivered else f"not sent: {reply.reason}")
+            else:
+                timing.finish("", self._skip_reason or "no reply")
+            if timing.attempted or timing.probe:
+                self._record_timing(timing)
+
+    def _record_timing(self, timing: ReplyTiming) -> None:
+        self.timings.append(timing)
+        self.bus.publish("timing", timing.to_dict())
+        self.log_note(f"answered {timing.total:.1f} s after it was heard (slowest: {timing.slowest})")
+        path = timing_log_path()
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with path.open("a", encoding="utf-8") as log:
+                if not self._timing_log_started:
+                    log.write(f"\n=== {self._timing_log_header()} ===\n")
+                    self._timing_log_started = True
+                log.write(timing.report() + "\n")
+        except OSError:
+            pass
+
+    def _timing_log_header(self) -> str:
+        llm = self.config.llm
+        model = llm.ollama_model if llm.backend == "ollama" else llm.backend
+        when = datetime.now().strftime("%Y-%m-%d %H:%M")
+        version = RELEASE or __version__
+        return (
+            f"CS2 Chatbot {version} started {when}, model {model}, reply with {self.config.voice.reply_with}"
+        )
+
+    def _lap(self, stage: str) -> None:
+        if self._timing is not None:
+            self._timing.lap(stage)
+
+    async def time_a_reply(self, text: str, voice: bool = False, timeout: float = 120.0) -> ReplyTiming:
+        """Push a line through the real reply path - queue, model, delay, typing, speech - and
+        wait for it to come out the other end."""
+        heard_at = time.time()
+        if voice:
+            base = self.voice_message(text, "speed test", heard_at)
+            if base is None:
+                raise ValueError(f"needs at least {self.config.voice.min_words} words to count as speech")
+        else:
+            base = ChatMessage(raw="", sender="speed test", text=text, channel=ChatChannel.TEAM)
+        message = base.model_copy(update={"raw": PROBE_MARK + text, "timestamp": heard_at})
+        before = len(self.timings) and self.timings[-1]
+        await self._dispatch(message, heard_at=heard_at)
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            latest = self.timings[-1] if self.timings else None
+            if latest is not None and latest is not before and latest.probe:
+                break
+            await asyncio.sleep(0.1)
+        else:
+            raise TimeoutError(f"no reply after {timeout:.0f} s")
+        if latest.typed_at and self.log_source == "cs2":
+            for _ in range(50):  # give CS2 a moment to print it
+                if latest.seen_after is not None:
+                    break
+                await asyncio.sleep(0.1)
+        return latest
 
     @property
     def busy_replying(self) -> bool:
@@ -528,9 +618,13 @@ class Engine:
         delivered, detail = (False, "")
         if typed:
             delivered, detail = await self.sender.send(text, team_only=self._team_only(message))
+            self._lap("typing")
+            if delivered and self._timing is not None:
+                self._timing.mark_typed()
             self.log_note(f"typed: {text}" if delivered else f"could not type: {detail}")
         if spoken:
             said, said_detail = await self.speak(spoken_text or text)
+            self._lap("speaking")
             delivered = delivered or said
             detail = f"{detail}, {said_detail}".strip(", ") if typed else said_detail
         return delivered, detail
@@ -650,6 +744,7 @@ class Engine:
     # ---- message handling -------------------------------------------------------
 
     def _skip(self, message: ChatMessage, reason: str) -> None:
+        self._skip_reason = reason
         self.bus.publish("skipped", {"message": message.model_dump(mode="json"), "reason": reason})
 
     async def handle_message(self, message: ChatMessage, superseded: bool = False) -> BotReply | None:
@@ -664,20 +759,24 @@ class Engine:
         self.bus.publish("chat", message.model_dump(mode="json"))
 
         if not self.config.enabled:
+            self._skip_reason = "the bot is switched off"
             return None
-        allowed, reason = should_reply(self.config, message)
+        probe = message.raw.startswith(PROBE_MARK)
+        allowed, reason = (True, "ok") if probe else should_reply(self.config, message)
         if not allowed:
             self._skip(message, reason)
             return None
 
         # Being spoken to directly gets an answer regardless of pacing.
-        urgent = (message.addressed_to_me and self.config.behavior.always_reply_when_addressed) or (
-            message.is_voice and is_question(message.text)
+        urgent = (
+            probe
+            or (message.addressed_to_me and self.config.behavior.always_reply_when_addressed)
+            or (message.is_voice and is_question(message.text))
         )
         age = time.time() - message.timestamp
         limit = self.config.behavior.max_reply_age
         too_old = limit > 0 and age > limit
-        if (superseded and not urgent) or too_old:
+        if (superseded and not urgent) or (too_old and not probe):
             self._skip(message, f"{age:.0f} s old, too late to answer" if too_old else "newer chat came in")
             return None
 
@@ -700,14 +799,21 @@ class Engine:
         started = time.perf_counter()
         typed, spoken = self._reply_modes(message)
         spoken_text = ""
+        if self._timing is not None:
+            self._timing.attempted = True
+            self._timing.restart_lap()
         try:
             text = await self.generate_reply(message, spoken=spoken and not typed)
-            if typed and spoken:
+            self._lap("model")
+            if typed and spoken and text:
                 if self.speech_differs:
                     spoken_text = await self.generate_reply(message, spoken=True)
                 else:
                     spoken_text = await self.rewrite_for_speech(text)
+                self._lap("speech wording")
         except LLMError as exc:
+            self._lap("model")
+            self._skip_reason = f"model failed: {exc}"
             self.last_error = str(exc)
             self.bus.publish("error", {"message": str(exc)})
             return None
@@ -721,6 +827,7 @@ class Engine:
         # Remember it *before* it is sent: the log echo can arrive the instant CS2 prints it.
         self.echo.remember(text)
         await self._pause_before_sending(text, elapsed=time.perf_counter() - started)
+        self._lap("reply delay")
 
         delivered, detail = await self.deliver(text, message, spoken_text)
         reply = BotReply(

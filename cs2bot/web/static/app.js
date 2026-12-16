@@ -360,6 +360,13 @@ function pushEvent(event) {
     );
   } else if (event.kind === "error") {
     line(escapeHtml(data.message), "error");
+  } else if (event.kind === "timing") {
+    line(
+      `timed: ${escapeHtml(data.reply || data.outcome)}`,
+      "gamestate",
+      escapeHtml(`${data.total}s total · slowest ${data.slowest}`),
+    );
+    refreshTimings();
   } else if (event.kind === "identity") {
     line(`your name looks like "${escapeHtml(data.name)}"`, "gamestate", escapeHtml(data.source));
   }
@@ -413,6 +420,59 @@ function connect() {
     pushEvent(event);
   };
   ws.onclose = () => setTimeout(connect, 1500);
+}
+
+/* ---------- reply timing ---------- */
+
+let timingShowsLog = false;
+
+async function refreshTimings() {
+  if (timingShowsLog) return;
+  const body = await (await fetch("/api/timings")).json();
+  const reports = body.timings.map((entry) => entry.report).join("\n\n");
+  $("timing-output").textContent = reports ? `${body.summary}\n\n${reports}` : body.summary;
+  $("timing-note").textContent = `log: ${body.log_path}`;
+}
+
+function bindTiming() {
+  $("timing-run").addEventListener("click", async () => {
+    const button = $("timing-run");
+    button.disabled = true;
+    timingShowsLog = false;
+    $("timing-note").textContent = "waiting for the reply…";
+    try {
+      await saveConfig();
+      const response = await fetch("/api/timings/test", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: $("timing-line").value, voice: $("timing-voice").checked }),
+      });
+      const body = await response.json();
+      await refreshTimings();
+      $("timing-note").textContent = response.ok
+        ? `${body.total}s from hearing to done, slowest: ${body.slowest}`
+        : body.detail || `failed (${response.status})`;
+    } catch (err) {
+      $("timing-note").textContent = `failed: ${err}`;
+    } finally {
+      button.disabled = false;
+    }
+  });
+  $("timing-log").addEventListener("click", async () => {
+    const body = await (await fetch("/api/timings/log")).json();
+    timingShowsLog = true;
+    $("timing-output").textContent = body.text || "the log is empty - no replies timed yet";
+    $("timing-note").textContent = body.path;
+  });
+  $("timing-copy").addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText($("timing-output").textContent);
+      $("timing-note").textContent = "copied - paste it to the developer";
+    } catch (err) {
+      $("timing-note").textContent = `could not copy: ${err}`;
+    }
+  });
+  refreshTimings();
 }
 
 /* ---------- actions ---------- */
@@ -1113,6 +1173,7 @@ async function init() {
   bindInputs();
   bindTabs();
   bindActions();
+  bindTiming();
   connect();
 }
 

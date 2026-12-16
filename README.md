@@ -178,6 +178,15 @@ The server installer also puts **CS2 Chatbot Server** in the Start menu: a small
 
 It also installs a small **update agent** (TCP 11435, private network only). On the gaming PC, *Test server* on the Model tab shows which release the server is on; when the server is behind, an **Update server** button has it download and silently install the matching `CS2.Chatbot.Server.Setup.exe` from GitHub - so only the gaming PC needs a manual install from then on.
 
+## How slow is it really?
+
+Every reply the bot makes is timed from the moment it heard the line, step by step: waiting in the
+queue, the model, the speech rewording, the reply delay, typing, speaking, and when the reply showed
+up back in chat. Each one is added as a line to `reply_timing.log`, which sits in the same folder as
+`config.json`. Play a match, then on the **Test** tab click **Show log file**, then **Copy**, and paste it to
+the developer. **Send a test line** sends one made-up line along the same path. It really types and
+speaks in game.
+
 ## Is this a cheat?
 
 **No, and deliberately so.** The bot never touches the game's memory or process. It reads a log file

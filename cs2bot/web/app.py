@@ -12,7 +12,7 @@ from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from .. import RELEASE, gpu, server_update, speedtest
+from .. import RELEASE, gpu, server_update, speedtest, timing
 from ..config import (
     AppConfig,
     PersonaSettings,
@@ -22,7 +22,7 @@ from ..config import (
     save_config,
 )
 from ..elevate import relaunch_as_admin
-from ..engine import Engine
+from ..engine import Engine, timing_log_path
 from ..hardware import CS2_VRAM_RESERVE_GB, probe
 from ..identity import detect_name_from_line
 from ..llm import BACKENDS
@@ -39,6 +39,9 @@ from ..voice.speak import installed_voices, play, render
 STATIC_DIR = Path(__file__).parent / "static"
 # Long enough for the browser to receive the answer before the process goes away.
 RESTART_GRACE_SECONDS = 1.0
+
+
+TIMING_LOG_LINES = 400
 
 
 def create_app(engine: Engine | None = None) -> FastAPI:
@@ -470,6 +473,36 @@ def create_app(engine: Engine | None = None) -> FastAPI:
     async def speed_test() -> dict[str, Any]:
         """Time each stage of a reply and say which one is slow, and why."""
         return await speedtest.run(engine)
+
+    @app.get("/api/timings")
+    async def timings() -> dict[str, Any]:
+        """How long the recent real replies took, stage by stage."""
+        recent = list(engine.timings)
+        return {
+            "summary": timing.summary(recent),
+            "timings": [entry.to_dict() for entry in reversed(recent)],
+            "log_path": str(timing_log_path()),
+        }
+
+    @app.post("/api/timings/test")
+    async def time_a_reply(payload: dict[str, Any]) -> dict[str, Any]:
+        """Send a made-up line through the real reply path, typing and speaking included."""
+        text = " ".join(str(payload.get("text") or "").split()) or "hey are you there?"
+        try:
+            result = await engine.time_a_reply(text, voice=bool(payload.get("voice")))
+        except (ValueError, TimeoutError) as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        return result.to_dict()
+
+    @app.get("/api/timings/log")
+    async def timing_log() -> dict[str, Any]:
+        """The end of reply_timing.log, to copy and paste to the developer."""
+        path = timing_log_path()
+        try:
+            lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+        except OSError:
+            lines = []
+        return {"path": str(path), "text": "\n".join(lines[-TIMING_LOG_LINES:])}
 
     @app.post("/api/simulate")
     async def simulate(payload: dict[str, Any]) -> dict[str, Any]:
