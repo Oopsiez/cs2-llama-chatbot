@@ -42,6 +42,20 @@ async def test_the_reply_showing_up_in_the_log_is_timed():
     assert timing.seen_after is not None and "in chat" in timing.report()
 
 
+async def test_the_echo_counts_when_it_arrives_under_the_known_name():
+    engine = build_engine(**{"game.own_name": "Me"})
+    worker = _worker(engine)
+    try:
+        timing = await engine.time_a_reply("you there?", timeout=5)
+    finally:
+        worker.cancel()
+    mine = ChatMessage(raw="x", sender="Me", text="something I typed myself", is_self=True)
+    engine.flag_own_echo(mine)
+    assert timing.seen_after is None
+    engine.flag_own_echo(mine.model_copy(update={"text": timing.reply}))
+    assert timing.seen_after is not None
+
+
 async def test_a_failed_model_call_is_recorded_with_why(monkeypatch):
     engine = build_engine()
 

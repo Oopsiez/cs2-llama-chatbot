@@ -30,6 +30,7 @@ class ReplyTiming:
     outcome: str = ""
     attempted: bool = False
     typed_at: float = 0.0
+    typed_text: str = ""
     seen_after: float | None = None
     finished_at: float = 0.0
     done: asyncio.Event = field(default_factory=asyncio.Event, repr=False)
@@ -59,8 +60,9 @@ class ReplyTiming:
     def restart_lap(self) -> None:
         self._lap_at = time.perf_counter()
 
-    def mark_typed(self) -> None:
+    def mark_typed(self, text: str) -> None:
         self.typed_at = time.time()
+        self.typed_text = text
 
     def mark_seen(self) -> bool:
         if self.seen_after is not None or not self.typed_at:

@@ -205,7 +205,11 @@ class Engine:
         Without this the bot answers itself - and then answers *that* - whenever its name has not
         been resolved.
         """
-        if message.is_self or not self.echo.is_echo(message.text):
+        if message.is_self:
+            # Already known as ours from the name on it; it may still be the reply being timed.
+            self._note_seen_in_chat(message.text)
+            return message
+        if not self.echo.is_echo(message.text):
             return message
         self._note_seen_in_chat(message.text)
         if not self.own_name and self.config.game.auto_detect_name:
@@ -214,14 +218,10 @@ class Engine:
 
     def _note_seen_in_chat(self, text: str) -> None:
         """The reply came back out of console.log: that is when players can read it."""
-        current = self._timing
-        if current is not None and current.typed_at and current.seen_after is None:
-            current.mark_seen()
-            return
         key = echo_key(text)
-        for timing in reversed(self.timings):
-            if timing.reply and echo_key(timing.reply) == key:
-                if timing.mark_seen():
+        for timing in [self._timing, *reversed(self.timings)]:
+            if timing is not None and timing.typed_text and echo_key(timing.typed_text) == key:
+                if timing.mark_seen() and timing is not self._timing:
                     self.bus.publish("timing", timing.to_dict())
                 return
 
@@ -620,7 +620,7 @@ class Engine:
             delivered, detail = await self.sender.send(text, team_only=self._team_only(message))
             self._lap("typing")
             if delivered and self._timing is not None:
-                self._timing.mark_typed()
+                self._timing.mark_typed(text)
             self.log_note(f"typed: {text}" if delivered else f"could not type: {detail}")
         if spoken:
             said, said_detail = await self.speak(spoken_text or text)
