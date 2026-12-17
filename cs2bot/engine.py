@@ -856,8 +856,9 @@ class Engine:
             return None
 
         self._remember_reply(text)
-        # Remember it *before* it is sent: the log echo can arrive the instant CS2 prints it.
-        self.echo.remember(text)
+        if typed:
+            # Remember it *before* it is sent: the log echo can arrive the instant CS2 prints it.
+            self.echo.remember(text)
         await self._pause_before_sending(text, elapsed=time.perf_counter() - started)
         self._lap("reply delay")
 

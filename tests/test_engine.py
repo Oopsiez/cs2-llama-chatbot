@@ -543,3 +543,18 @@ async def test_the_newest_waiting_line_is_still_answered():
     finally:
         engine._reply_worker.cancel()
     assert len(answered) == 2 and "latest" in answered[1]
+
+
+@pytest.mark.asyncio
+async def test_a_spoken_only_reply_is_not_taken_for_our_own_chat(tmp_path, monkeypatch):
+    monkeypatch.setenv("CS2BOT_CONFIG", str(tmp_path / "config.json"))
+    engine = build_engine(**{"voice.reply_with": "voice"})
+
+    async def fake_say(text):
+        return True, "spoken"
+
+    monkeypatch.setattr(engine.speaker, "say", fake_say)
+    engine._backend = StubBackend(["rotate b now"])
+    reply = await engine.handle_message(chat(sender="Gavin", text="what now?"))
+    assert reply is not None
+    assert not engine.flag_own_echo(chat(sender="Mo", text="rotate b now")).is_self
