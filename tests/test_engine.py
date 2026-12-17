@@ -187,12 +187,30 @@ class StubBackend:
 
 
 @pytest.mark.asyncio
-async def test_a_reply_is_one_model_call_even_when_it_repeats():
+async def test_a_repeated_reply_is_asked_for_once_more():
     engine = build_engine()
-    engine._backend = StubBackend(["rotate b now"])
+    engine._backend = StubBackend(["rotate b now", "rotate b now!", "save for next round"])
     await engine.handle_message(chat())
     second = await engine.handle_message(chat(text="and now"))
-    assert second is not None and second.text == "rotate b now"
+    assert second is not None and second.text == "save for next round"
+    assert engine._backend.calls == 3
+
+
+@pytest.mark.asyncio
+async def test_bot_stays_quiet_when_the_retry_repeats_too():
+    engine = build_engine()
+    engine._backend = StubBackend(["rotate b now"])
+    assert await engine.handle_message(chat()) is not None
+    assert await engine.handle_message(chat(text="and now")) is None
+    assert engine._backend.calls == 3 and engine.recent_replies == ["rotate b now"]
+
+
+@pytest.mark.asyncio
+async def test_a_fresh_reply_is_one_model_call():
+    engine = build_engine()
+    engine._backend = StubBackend(["rotate b now", "save for next round"])
+    await engine.handle_message(chat())
+    await engine.handle_message(chat(text="and now"))
     assert engine._backend.calls == 2
 
 

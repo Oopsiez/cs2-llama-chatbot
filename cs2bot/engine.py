@@ -23,6 +23,7 @@ from .llm.base import strip_special_tokens
 from .llm.catalog import known_on_server
 from .logtail import LogTailer
 from .models import BotReply, ChatChannel, ChatMessage, MessageSource
+from .novelty import is_repetitive
 from .output import ChatSender, build_sender
 from .parser import parse_chat_line
 from .persona import build_spoken_rewrite_turns, build_turns
@@ -37,6 +38,8 @@ POLL_INTERVAL = 0.25
 VOICE_RETRY_SECONDS = 30.0  # a listener that died (sound card gone, Whisper crash) is retried this often
 # Reading the message and deciding what to say, before any typing time.
 THINK_SECONDS = 0.8
+# A reply this close to a recent one (0-1) counts as saying it again.
+REPEAT_SIMILARITY = 0.75
 # How long after the bot speaks a bare "you" still counts as a reply to it.
 REPLY_WINDOW_SECONDS = 25.0
 # Raw console lines kept for the panel's log view, so "it sees nothing" can be told apart from
@@ -82,6 +85,7 @@ class Engine:
         self._timing: ReplyTiming | None = None
         self._skip_reason = ""
         self._timing_log_started = False
+        self.last_generation_repeated = False
         self._timing_tasks: set[asyncio.Task[None]] = set()
         self._reply_worker: asyncio.Task[None] | None = None
         self._replying = False
@@ -847,7 +851,8 @@ class Engine:
             return None
 
         if not text:
-            self._skip(message, "model returned nothing")
+            why = "kept repeating itself" if self.last_generation_repeated else "model returned nothing"
+            self._skip(message, why)
             return None
 
         self._remember_reply(text)
@@ -876,18 +881,34 @@ class Engine:
         return message.is_voice or message.channel is ChatChannel.TEAM
 
     async def generate_reply(self, message: ChatMessage, spoken: bool = False) -> str:
-        """Generate a reply in one model call; a second call would double the wait.
+        """Generate a reply in one model call, plus a second only when it echoes a recent line.
 
-        `spoken` writes it for the voice, in the speech personality when that is separate.
+        `spoken` writes it for the voice, in the speech personality when that is separate. Blank
+        when the second try echoes as well: saying nothing beats saying it again.
         """
         config = self.speech_config if spoken else self.config
         turns = build_turns(config, message, self.history[:-1], self.own_name, self.recent_replies)
         params = self._sampling_params()
         if spoken:
             params = self._speech_params(params)
-        raw = await self.backend.generate(turns, params)
-        self._note_model_call()
-        return humanize(raw, max_chars=config.persona.max_reply_chars, name=self.own_name)
+        self.last_generation_repeated = False
+        attempts = 2 if config.behavior.avoid_repeats else 1
+        for attempt in range(attempts):
+            if attempt:
+                # Nudge it out of the groove it just fell into.
+                params = replace(params, temperature=min(1.6, params.temperature + 0.3))
+            raw = await self.backend.generate(turns, params)
+            self._note_model_call()
+            text = humanize(raw, max_chars=config.persona.max_reply_chars, name=self.own_name)
+            echoed = is_repetitive(text, self.recent_replies, REPEAT_SIMILARITY) if attempts > 1 else None
+            if echoed is None:
+                return text
+            self.bus.publish(
+                "repeat",
+                {"text": text, "echoed": echoed, "attempt": attempt + 1, "attempts": attempts},
+            )
+        self.last_generation_repeated = True
+        return ""
 
     def _note_model_call(self) -> None:
         stats = getattr(self.backend, "last_stats", None)

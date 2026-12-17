@@ -40,6 +40,16 @@ def similarity(left: str, right: str) -> float:
     return ratio
 
 
+def is_repetitive(text: str, recent: Iterable[str], threshold: float) -> str | None:
+    """The earlier reply `text` echoes, or None if it is fresh enough."""
+    if not text.strip():
+        return None
+    for previous in recent:
+        if similarity(text, previous) >= threshold:
+            return previous
+    return None
+
+
 def avoid_note(recent: Iterable[str]) -> str | None:
     """Prompt line listing what the bot already said, so it can steer away from it."""
     lines = [line.strip() for line in recent if line.strip()]

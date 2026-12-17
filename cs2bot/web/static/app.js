@@ -370,6 +370,12 @@ function pushEvent(event) {
     line(`skipped ${escapeHtml(data.message.sender)}`, "skipped", escapeHtml(data.reason));
   } else if (event.kind === "note") {
     line(escapeHtml(data.message), "gamestate", "");
+  } else if (event.kind === "repeat") {
+    line(
+      `too similar${data.attempt < data.attempts ? ", retrying" : ", not sent"}: ${escapeHtml(data.text)}`,
+      "skipped",
+      escapeHtml(`echoes "${data.echoed}" · attempt ${data.attempt}/${data.attempts}`),
+    );
   } else if (event.kind === "error") {
     line(escapeHtml(data.message), "error");
   } else if (event.kind === "timing") {
