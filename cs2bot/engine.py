@@ -462,17 +462,16 @@ class Engine:
                 timing.finish(reply.text, "sent" if reply.delivered else f"not sent: {reply.reason}")
             else:
                 timing.finish("", self._skip_reason or "no reply")
-            if (
-                (timing.attempted or timing.probe)
-                and timing.model_calls
-                and self.config.llm.backend == "ollama"
-            ):
-                # Off the reply worker: the next message must not wait on Ollama's /api/ps.
-                task = asyncio.create_task(self._record_with_gpu_share(timing), name="cs2bot-timing")
-                self._timing_tasks.add(task)
-                task.add_done_callback(self._timing_tasks.discard)
-            elif timing.attempted or timing.probe:
-                self._record_timing(timing)
+            if timing.attempted or timing.probe:
+                # Kept straight away so the chat echo can still find it while the GPU check runs.
+                self.timings.append(timing)
+                if timing.model_calls and self.config.llm.backend == "ollama":
+                    # Off the reply worker: the next message must not wait on Ollama's /api/ps.
+                    task = asyncio.create_task(self._record_with_gpu_share(timing), name="cs2bot-timing")
+                    self._timing_tasks.add(task)
+                    task.add_done_callback(self._timing_tasks.discard)
+                else:
+                    self._record_timing(timing)
 
     async def _record_with_gpu_share(self, timing: ReplyTiming) -> None:
         timing.gpu_share = await self._gpu_share()

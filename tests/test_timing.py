@@ -153,7 +153,7 @@ async def test_the_gpu_check_does_not_hold_up_the_next_reply(monkeypatch):
     message = ChatMessage(raw="raw", sender="bob", text="hi", channel=ChatChannel.ALL)
     await asyncio.wait_for(engine._answer(message, 0.0, 0.0, superseded=False), 2)
     await asyncio.wait_for(checked.wait(), 1)
-    assert not engine.timings
+    assert engine.timings and engine.timings[-1].gpu_share is None  # the echo can already find it
     release.set()
     await asyncio.sleep(0)
     await asyncio.sleep(0)
