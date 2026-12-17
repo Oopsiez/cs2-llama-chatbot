@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import abc
 import re
+from collections.abc import Callable
 from dataclasses import dataclass, field
 
 _TOKEN_NAMES = (
@@ -45,6 +46,8 @@ class SamplingParams:
             "<|im_start|>",
         ]
     )
+    # Called with the reply so far; True means the rest would be cut anyway, so stop the model.
+    enough: Callable[[str], bool] | None = None
 
 
 @dataclass

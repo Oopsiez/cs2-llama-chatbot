@@ -580,3 +580,17 @@ async def test_spoken_replies_that_only_differ_after_the_cut_count_as_repeats(tm
     engine.last_reply_at = 0
     await engine.handle_message(chat(text="and now?", **team))
     assert engine._backend.calls == 3 and said[-1].startswith("Hold mid")
+
+
+def test_the_model_stops_once_the_spoken_or_typed_reply_is_long_enough():
+    engine = build_engine()
+    engine.config.speech_max_sentences = 2
+    spoken = engine._enough(engine.config, spoken=True)
+    assert spoken is not None
+    assert not spoken("Push B now, all of us. Smoke the cross")
+    assert spoken("Push B now, all of us. Smoke the cross first. Then we")
+    engine.config.persona.max_reply_chars = 100
+    typed = engine._enough(engine.config, spoken=False)
+    assert typed is not None and not typed("x" * 140) and typed("x" * 141)
+    engine.config.persona.max_reply_chars = 0
+    assert engine._enough(engine.config, spoken=False) is None

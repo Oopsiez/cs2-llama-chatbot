@@ -9,6 +9,7 @@ a home proxy that turning verification off has to be possible.
 from __future__ import annotations
 
 import json
+import time
 from collections.abc import AsyncIterator
 
 import httpx
@@ -57,9 +58,11 @@ class OllamaBackend(LLMBackend):
         }
 
     async def generate(self, turns: list[ChatTurn], params: SamplingParams) -> str:
+        """Stream the reply, so the timeout is per word rather than for the whole reply, and stop
+        the model as soon as `params.enough` says the rest would be cut anyway."""
         payload = {
             "model": self.model,
-            "stream": False,
+            "stream": True,
             # Half an hour of being left alone before Ollama drops the weights, so a quiet
             # stretch of the match does not mean reloading them onto the card mid-round.
             "keep_alive": "30m",
@@ -74,20 +77,52 @@ class OllamaBackend(LLMBackend):
                 "stop": [s for s in params.stop if s.strip()],
             },
         }
+        text, pieces, final = "", 0, {}
+        started = time.perf_counter()
+        first_at = last_at = 0.0
         try:
-            response = await self._client.post("/api/chat", json=payload)
-            response.raise_for_status()
+            async with self._client.stream("POST", "/api/chat", json=payload) as response:
+                if response.is_error:
+                    await response.aread()
+                response.raise_for_status()
+                async for raw in response.aiter_lines():
+                    if not raw.strip():
+                        continue
+                    chunk = json.loads(raw)
+                    if chunk.get("error"):
+                        raise LLMError(f"Ollama request failed - {chunk['error']}")
+                    piece = chunk.get("message", {}).get("content") or ""
+                    if piece:
+                        last_at = time.perf_counter()
+                        first_at = first_at or last_at
+                        pieces += 1
+                        text += piece
+                    if chunk.get("done"):
+                        final = chunk
+                        break
+                    if params.enough is not None and params.enough(text):
+                        break
         except httpx.HTTPError as exc:
             raise LLMError(f"Ollama request failed - {self._why(exc)}") from exc
-        data = response.json()
-        self.last_stats = {
-            "load_s": data.get("load_duration", 0) / 1e9,
-            "prompt_tokens": data.get("prompt_eval_count", 0),
-            "prompt_s": data.get("prompt_eval_duration", 0) / 1e9,
-            "tokens": data.get("eval_count", 0),
-            "eval_s": data.get("eval_duration", 0) / 1e9,
-        }
-        return strip_special_tokens(data.get("message", {}).get("content") or "")
+        except ValueError as exc:
+            raise LLMError(f"Ollama sent something that is not JSON - {exc}") from exc
+        if final:
+            self.last_stats = {
+                "load_s": final.get("load_duration", 0) / 1e9,
+                "prompt_tokens": final.get("prompt_eval_count", 0),
+                "prompt_s": final.get("prompt_eval_duration", 0) / 1e9,
+                "tokens": final.get("eval_count", 0),
+                "eval_s": final.get("eval_duration", 0) / 1e9,
+            }
+        else:
+            # Stopped early: Ollama never sent its totals, so count the pieces (one token each).
+            self.last_stats = {
+                "first_s": (first_at or time.perf_counter()) - started,
+                "tokens": pieces,
+                "eval_s": last_at - first_at,
+                "stopped_early": 1,
+            }
+        return strip_special_tokens(text)
 
     async def health(self) -> str:
         try:

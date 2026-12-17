@@ -109,11 +109,16 @@ class ReplyTiming:
 
         calls = len(self.model_calls)
         parts = [f"{calls} model call{'s' if calls > 1 else ''}"]
-        parts.append(f"read {total('prompt_tokens'):.0f} tokens in {total('prompt_s'):.1f} s")
+        if total("prompt_tokens"):
+            parts.append(f"read {total('prompt_tokens'):.0f} tokens in {total('prompt_s'):.1f} s")
+        if total("first_s"):
+            parts.append(f"first word after {total('first_s'):.1f} s")
         wrote = f"wrote {total('tokens'):.0f} tokens"
         if total("eval_s") > 0:
             wrote += f" at {total('tokens') / total('eval_s'):.0f} tokens/s"
         parts.append(wrote)
+        if total("stopped_early"):
+            parts.append(f"stopped {total('stopped_early'):.0f} early once it had enough")
         if total("load_s") >= 0.5:
             parts.append(f"loading the model {total('load_s'):.1f} s")
         if self.gpu_share is not None:

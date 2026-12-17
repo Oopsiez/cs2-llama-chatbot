@@ -158,3 +158,11 @@ async def test_the_gpu_check_does_not_hold_up_the_next_reply(monkeypatch):
     await asyncio.sleep(0)
     await asyncio.sleep(0)
     assert engine.timings and engine.timings[-1].gpu_share == 1.0
+
+
+def test_a_reply_stopped_early_says_so_in_the_log():
+    timing = ReplyTiming(sender="bob", heard="hi", source="chat", heard_at=1.0)
+    timing.model_calls = [{"first_s": 0.4, "tokens": 12, "eval_s": 4.0, "stopped_early": 1}]
+    line = timing.model_line()
+    assert "first word after 0.4 s" in line and "at 3 tokens/s" in line
+    assert "stopped 1 early" in line and "read" not in line

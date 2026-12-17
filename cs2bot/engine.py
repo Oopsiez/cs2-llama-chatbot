@@ -6,6 +6,7 @@ import asyncio
 import random
 import time
 from collections import deque
+from collections.abc import Callable
 from dataclasses import replace
 from datetime import datetime, timezone
 from pathlib import Path
@@ -16,7 +17,7 @@ from .config import AppConfig, chat_log_path, config_path, fallback_log_path, lo
 from .echo import EchoGuard, echo_key
 from .events import EventBus
 from .gpu import loaded_models
-from .humanize import first_sentences, first_words, for_speech, humanize
+from .humanize import first_sentences, first_words, for_speech, humanize, sentences_of
 from .identity import addressed_to, detect_name_from_line
 from .llm import LLMBackend, LLMError, OllamaBackend, SamplingParams, build_backend
 from .llm.base import strip_special_tokens
@@ -618,7 +619,8 @@ class Engine:
         config = self.speech_config
         try:
             raw = await self.backend.generate(
-                build_spoken_rewrite_turns(config, text), self._speech_params(self._sampling_params())
+                build_spoken_rewrite_turns(config, text),
+                self._speech_params(replace(self._sampling_params(), enough=self._enough(config, True))),
             )
             self._note_model_call()
         except LLMError as exc:
@@ -893,7 +895,7 @@ class Engine:
         """
         config = self.speech_config if spoken else self.config
         turns = build_turns(config, message, self.history[:-1], self.own_name, self.recent_replies)
-        params = self._sampling_params()
+        params = replace(self._sampling_params(), enough=self._enough(config, spoken))
         if spoken:
             params = self._speech_params(params)
         self.last_generation_repeated = False
@@ -914,6 +916,26 @@ class Engine:
             )
         self.last_generation_repeated = True
         return ""
+
+    def _enough(self, config: AppConfig, spoken: bool) -> Callable[[str], bool] | None:
+        """When the model has written all of the reply that will be used, so it can stop: the
+        rest would only be cut off, and on a busy GPU every word costs a third of a second."""
+        if spoken:
+            sentences, words = self.config.speech_max_sentences, self.config.speech_max_words
+            if sentences <= 0 and words <= 0:
+                return None
+
+            def spoken_enough(text: str) -> bool:
+                if sentences > 0 and len(sentences_of(text)) > sentences:
+                    return True
+                return words > 0 and len(text.split()) > words + 5
+
+            return spoken_enough
+        limit = config.persona.max_reply_chars
+        if limit <= 0:
+            return None
+        # Some slack: the name prefix or stage direction humanize strips counts toward the length.
+        return lambda text: len(text) > limit + 40
 
     def _echoes(self, text: str, spoken: bool) -> str | None:
         """The recent reply `text` repeats; spoken lines are compared as cut for the voice."""
