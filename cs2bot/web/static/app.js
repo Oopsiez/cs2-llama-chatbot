@@ -84,7 +84,6 @@ const BINDINGS = {
 
   "voice-speak-engine": ["voice.speak_engine", "text"],
   "voice-device": ["voice.device", "text"],
-  "voice-reply-with": ["voice.reply_with", "text"],
   "voice-speak-device": ["voice.speak_device", "text"],
   "voice-speak-monitor": ["voice.speak_monitor", "bool"],
   "voice-monitor-device": ["voice.monitor_device", "text"],
@@ -145,8 +144,15 @@ function renderConfig() {
   $("server-block").style.display = remote ? "" : "none";
   $("reply-all").checked = config.behavior.reply_channels.includes("all");
   $("reply-team").checked = config.behavior.reply_channels.includes("team");
+  renderReplyModes();
   renderDials();
   renderSavedPersonas();
+}
+
+function renderReplyModes() {
+  const mode = config.voice.reply_with;
+  for (const el of document.querySelectorAll("[data-reply]"))
+    el.checked = el.dataset.reply === "text" ? mode !== "voice" : mode !== "text";
 }
 
 function renderDials() {
@@ -248,6 +254,21 @@ function bindInputs() {
       for (const [other, [otherPath]] of Object.entries(BINDINGS))
         if (other !== id && otherPath === path && $(other)) writeField($(other), kind, readField(el, kind));
       if (["reply-delay", "humanized-typing"].includes(id)) renderDials();
+      scheduleSave();
+    });
+  }
+  for (const el of document.querySelectorAll("[data-reply]")) {
+    el.addEventListener("input", () => {
+      const on = (kind) => document.querySelector(`[data-reply="${kind}"]`).checked;
+      let text = el.dataset.reply === "text" ? el.checked : on("text");
+      let voice = el.dataset.reply === "voice" ? el.checked : on("voice");
+      if (!text && !voice) {
+        if (el.dataset.reply === "text") voice = true;
+        else text = true;
+        showSaveNote("the bot needs text or speech replies on - use Start/Stop to silence it");
+      }
+      config.voice.reply_with = text && voice ? "all" : voice ? "voice" : "text";
+      renderReplyModes();
       scheduleSave();
     });
   }

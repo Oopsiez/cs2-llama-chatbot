@@ -42,6 +42,8 @@
 
     <div class="panel" data-panel="persona" data-active="true">
       <label class="check"><input type="checkbox" id="voice-enabled" /><span>Listen to voice comms <span class="tip" title="Hears the team over voice (through your speakers) and answers in team chat.">?</span></span></label>
+      <label class="check"><input type="checkbox" data-reply="text" /><span>Text replies <span class="tip" title="Types replies into CS2 chat.">?</span></span></label>
+      <label class="check"><input type="checkbox" data-reply="voice" /><span>Speech replies <span class="tip" title="Says team replies out loud over voice comms (set up on the Speech tab). All-chat replies are always typed: the other team cannot hear team voice.">?</span></span></label>
       <label>Preset
         <select id="preset"></select>
       </label>
@@ -347,13 +349,8 @@
         One-time setup: install <a href="https://vb-audio.com/Cable/" target="_blank" rel="noreferrer">VB-Audio Cable</a>,
         pick <b>CABLE Input</b> below, and in CS2 → Settings → Audio set the microphone to <b>CABLE Output</b> with push-to-talk on.</p></details>
       <div class="grid">
-        <label>Respond with <span class="hint">all-chat replies are always typed</span>
-          <select id="voice-reply-with">
-            <option value="text">Text (team chat)</option>
-            <option value="voice">Voice (spoken)</option>
-            <option value="all">All - text and voice</option>
-          </select>
-        </label>
+        <label class="check"><input type="checkbox" data-reply="text" /><span>Text replies <span class="tip" title="Types replies into CS2 chat.">?</span></span></label>
+        <label class="check"><input type="checkbox" data-reply="voice" /><span>Speech replies <span class="tip" title="Says team replies out loud over voice comms (set up on the Speech tab). All-chat replies are always typed: the other team cannot hear team voice.">?</span></span></label>
         <label>Play into <span class="hint">the virtual microphone</span>
           <select id="voice-speak-device"></select>
         </label>
