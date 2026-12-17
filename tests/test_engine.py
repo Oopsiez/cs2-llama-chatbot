@@ -381,16 +381,20 @@ async def test_reply_with_picks_text_voice_or_both(tmp_path, monkeypatch):
 
     engine.config.voice.reply_with = "voice"
     assert await engine.handle_message(chat(sender="Gavin", text="what do we do now?")) is not None
-    assert said == [] and len(engine._sender.sent) == 1  # all chat is always typed
+    assert len(said) == 1 and engine._sender.sent == []  # speech only never types
 
     engine.last_reply_at = 0
     await engine.handle_message(chat(sender="Gavin", text="rotate?", channel=ChatChannel.TEAM))
-    assert len(said) == 1 and len(engine._sender.sent) == 1
+    assert len(said) == 2 and engine._sender.sent == []
 
     engine.config.voice.reply_with = "all"
     engine.last_reply_at = 0
     await engine.handle_message(chat(sender="Gavin", text="where now?", channel=ChatChannel.TEAM))
-    assert len(said) == 2 and len(engine._sender.sent) == 2
+    assert len(said) == 3 and len(engine._sender.sent) == 1
+
+    engine.last_reply_at = 0
+    await engine.handle_message(chat(sender="Gavin", text="who are you?"))
+    assert len(said) == 3 and len(engine._sender.sent) == 2  # the other team only reads chat
 
 
 @pytest.mark.asyncio

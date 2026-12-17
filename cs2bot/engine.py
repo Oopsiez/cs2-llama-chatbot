@@ -495,7 +495,6 @@ class Engine:
         return None
 
     def _record_timing(self, timing: ReplyTiming) -> None:
-        self.timings.append(timing)
         self.bus.publish("timing", timing.to_dict())
         self.log_note(f"answered {timing.total:.1f} s after it was heard (slowest: {timing.slowest})")
         path = timing_log_path()
@@ -573,17 +572,16 @@ class Engine:
         return self._speaker
 
     def _reply_modes(self, message: ChatMessage) -> tuple[bool, bool]:
-        """`(typed, spoken)` for a reply, per the Speech tab's reply-with setting.
+        """`(typed, spoken)` for a reply, per the Text replies / Speech replies switches.
 
-        All-chat replies are always typed: the other team cannot hear team voice.
+        Speech only never types, not even in all chat. With both on, all-chat replies are only
+        typed: the other team cannot hear team voice.
         """
-        if not self._team_only(message):
-            return True, False
         mode = self.config.voice.reply_with
         if mode == "voice":
             return False, True
         if mode == "all":
-            return True, True
+            return True, self._team_only(message)
         return True, False
 
     def log_note(self, text: str) -> None:

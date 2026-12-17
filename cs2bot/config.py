@@ -135,8 +135,8 @@ class VoiceSettings(BaseModel):
     # Talking back over voice. The bot speaks with the Windows speech engine into a virtual
     # microphone (VB-Audio Cable: it plays into "CABLE Input", CS2's microphone is set to
     # "CABLE Output") while holding the push-to-talk key, so nothing touches the game.
-    # How team replies go out: "text" (typed in team chat), "voice" (spoken), or "all" (both).
-    # All-chat replies are always typed - the other team cannot hear team voice.
+    # How replies go out: "text" (typed), "voice" (spoken only, never typed), or "all" (both;
+    # all-chat replies are then only typed - the other team cannot hear team voice).
     reply_with: str = "text"
     speak_device: str = ""  # the output device to play into - pick the CABLE Input
     speak_monitor: bool = True  # also play it on the default speakers so the player hears it

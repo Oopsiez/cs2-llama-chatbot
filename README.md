@@ -85,8 +85,9 @@ text-to-speech and no virtual microphone, and your own microphone is never opene
   speech with a trigger word* such as "bot". Questions are answered even during the cooldown;
   everything else follows the reply-chance and wait-between-answers settings.
 - **Talking back (optional).** The *Text replies* and *Speech replies* switches (on the
-  Personality and Speech tabs) pick how team replies go out: typed, spoken, or both. All-chat
-  replies are always typed.
+  Personality and Speech tabs) pick how replies go out: typed, spoken, or both. With only
+  *Speech replies* on, the bot never types, even to all chat. With both on, all-chat replies are
+  only typed, because the other team cannot hear team voice.
   Spoken replies use a natural neural voice - Piper (instant) or Kokoro (most human, 1-3 s a line), both on the CPU and downloaded once; the Windows speech engine is the fallback - chosen on the Speech tab played into a virtual microphone while the bot
   holds your push-to-talk key. One-time setup: press *Install the virtual
   microphone* on the Voice tab (it downloads [VB-Audio Cable](https://vb-audio.com/Cable/), the
