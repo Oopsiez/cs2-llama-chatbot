@@ -260,12 +260,12 @@ function bindInputs() {
   for (const el of document.querySelectorAll("[data-reply]")) {
     el.addEventListener("input", () => {
       const on = (kind) => document.querySelector(`[data-reply="${kind}"]`).checked;
-      let text = el.dataset.reply === "text" ? el.checked : on("text");
-      let voice = el.dataset.reply === "voice" ? el.checked : on("voice");
+      const text = el.dataset.reply === "text" ? el.checked : on("text");
+      const voice = el.dataset.reply === "voice" ? el.checked : on("voice");
       if (!text && !voice) {
-        if (el.dataset.reply === "text") voice = true;
-        else text = true;
+        renderReplyModes();
         showSaveNote("the bot needs text or speech replies on - use Start/Stop to silence it");
+        return;
       }
       config.voice.reply_with = text && voice ? "all" : voice ? "voice" : "text";
       renderReplyModes();
