@@ -2,7 +2,7 @@
 
 Everything the bot types goes through CS2 and is written straight back to `console.log`, where it
 looks exactly like anybody else's message. The only thing marking it as ours is the name on it -
-so until the user's name is resolved (no GSI yet, nothing said in the log yet) the bot reads its
+so until the user's name is resolved (nothing said in the log yet) the bot reads its
 own line, answers it, reads *that* back, and holds a conversation with itself until the round
 ends. Team chat makes it worse: both sides of the loop are in the same channel, so nothing else
 breaks it up.

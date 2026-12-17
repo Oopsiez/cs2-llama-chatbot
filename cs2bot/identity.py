@@ -3,8 +3,8 @@
 Two separate problems:
 
 * **Who am I?** The name matters for filtering out the bot's own chat and for telling the model
-  who it is. It comes from three places, in order of trust: what the user typed in the panel,
-  the Game State Integration payload, and finally the console log itself (CS2 echoes the `name`
+  who it is. It comes from two places, in order of trust: what the user typed in the panel,
+  and then the console log itself (CS2 echoes the `name`
   cvar and prints name changes).
 * **Is someone talking to me?** Players rarely type the full name: they shorten it, drop the
   clan tag, mangle the case, or just prefix `name:`. `addressed_to` does a tolerant match over

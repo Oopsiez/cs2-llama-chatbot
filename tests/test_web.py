@@ -5,7 +5,6 @@ from fastapi.testclient import TestClient
 
 from cs2bot.config import AppConfig
 from cs2bot.engine import Engine
-from cs2bot.models import LifeState
 from cs2bot.web.app import create_app
 
 
@@ -97,64 +96,6 @@ def test_simulate_answers_from_either_side_of_the_grave(client):
     assert alive_view["reply"]
 
 
-def test_gsi_endpoint_updates_local_state(client):
-    payload = {
-        "provider": {"steamid": "76561198000000000"},
-        "player": {"steamid": "76561198000000000", "name": "me", "team": "CT", "state": {"health": 0}},
-        "map": {"name": "de_mirage", "phase": "live", "mode": "competitive"},
-        "round": {"phase": "live"},
-    }
-    assert client.post("/api/gsi", json=payload).status_code == 200
-    assert client.engine.game_state.local_state() is LifeState.DEAD
-    assert client.get("/api/status").json()["local_state"] == "dead"
-
-
-def test_gsi_token_is_enforced(client):
-    client.engine.config.gsi.auth_token = "secret"
-    assert client.post("/api/gsi", json={"provider": {}}).status_code == 401
-    assert client.post("/api/gsi", json={"auth": {"token": "secret"}}).status_code == 200
-
-
-def test_gsi_status_reports_what_is_missing(client, tmp_path):
-    body = client.get("/api/gsi/status").json()
-    assert body["connected"] is False
-    assert body["endpoint"] == f"http://127.0.0.1:{client.engine.config.web.port}/api/gsi"
-    assert body["problems"]  # nothing is set up yet
-
-    cfg_dir = tmp_path / "csgo" / "cfg"
-    client.engine.config.game.cfg_dir = str(cfg_dir)
-    assert client.post("/api/gsi/install").status_code == 200
-    assert client.get("/api/gsi/status").json()["problems"] == [
-        "the config is installed but CS2 has never posted - restart CS2, since it only reads "
-        "GSI configs at startup"
-    ]
-
-    client.post(
-        "/api/gsi",
-        json={
-            "provider": {"steamid": "1"},
-            "player": {"steamid": "1", "name": "me", "team": "T", "state": {"health": 100}},
-            "map": {"name": "de_nuke", "phase": "live", "mode": "premier", "round": 3},
-            "round": {"phase": "freezetime"},
-        },
-    )
-    body = client.get("/api/gsi/status").json()
-    assert body["connected"] is True and not body["problems"]
-    assert (body["map"], body["mode"], body["team"]) == ("de_nuke", "premier", "T")
-    assert body["round_phase"] == "freezetime"
-    assert body["has_position"] is False  # official matches only send it while spectating
-
-
-def test_gsi_status_notices_a_config_left_on_an_old_port(client, tmp_path):
-    cfg_dir = tmp_path / "csgo" / "cfg"
-    client.engine.config.game.cfg_dir = str(cfg_dir)
-    client.post("/api/gsi/install")
-
-    client.engine.config.web.port = client.engine.config.web.port + 1
-    problems = client.get("/api/gsi/status").json()["problems"]
-    assert problems and "reinstall" in problems[0]
-
-
 def test_persona_save_and_delete(client):
     persona = client.get("/api/personas").json()["current"]
     persona["name"] = "Test Guy"
@@ -182,54 +123,6 @@ def test_custom_prompt_reaches_the_model(client):
         "prompt"
     ]
     assert "you only speak in questions" in prompt
-
-
-def test_strategy_settings_are_saved(client):
-    config = client.get("/api/config").json()["config"]
-    assert config["strategy"]["listen_channel"] == "both"
-
-    config["strategy"]["listen_channel"] = "team"
-    config["strategy"]["call_every_round"] = True
-    assert client.put("/api/config", json=config).status_code == 200
-    assert client.engine.config.strategy.listen_channel == "team"
-    assert client.engine.config.strategy.call_every_round is True
-
-
-def test_recording_a_callout_needs_gsi(client):
-    assert client.post("/api/callouts", json={"name": "banana"}).status_code == 422
-
-    client.post(
-        "/api/gsi",
-        json={
-            "provider": {"steamid": "1"},
-            "player": {"steamid": "1", "name": "me"},
-            "map": {"name": "de_dust2", "phase": "live"},
-        },
-    )
-    response = client.post("/api/callouts", json={"name": "banana"})
-    assert response.status_code == 422
-    assert "position" in response.json()["detail"]
-
-
-def test_recording_and_deleting_a_callout(client):
-    client.post(
-        "/api/gsi",
-        json={
-            "provider": {"steamid": "1"},
-            "player": {"steamid": "1", "name": "me", "position": "100.0, 200.0, 30.0"},
-            "map": {"name": "de_dust2", "phase": "live"},
-        },
-    )
-    body = client.post("/api/callouts", json={"name": "banana"}).json()
-    assert body["callouts"] == [{"name": "banana", "x": 100.0, "y": 200.0, "z": 30.0, "radius": 400.0}]
-
-    listed = client.get("/api/callouts").json()
-    assert listed["callout"] == "banana"
-    assert listed["map"] == "de_dust2"
-
-    assert client.delete("/api/callouts/de_dust2/banana").status_code == 200
-    assert client.get("/api/callouts").json()["callouts"] == []
-    assert client.delete("/api/callouts/de_dust2/banana").status_code == 404
 
 
 def test_voice_tab_says_whether_it_can_listen_here(client):
@@ -325,11 +218,11 @@ def test_the_bots_own_log_is_read_until_cs2_writes_one(client):
 def test_saving_settings_says_what_changed_and_applies_it(client):
     config = client.get("/api/config").json()["config"]
     config["persona"]["name"] = "Dusty"
-    config["llm"]["chat_enabled"] = False
+    config["llm"]["warm_on_start"] = False
     body = client.put("/api/config", json=config).json()
     assert body["config"]["persona"]["name"] == "Dusty"
     assert sorted(body["changed"]) == ["llm", "persona"]
-    assert client.get("/api/config").json()["config"]["llm"]["chat_enabled"] is False
+    assert client.get("/api/config").json()["config"]["llm"]["warm_on_start"] is False
     assert client.put("/api/config", json=body["config"]).json()["changed"] == []
 
 
@@ -354,3 +247,46 @@ def test_the_speed_test_blames_a_reload_when_ollama_says_loading_took_the_time()
     result = _reply_from_stats(stage, "rotate B", stats)
     assert result.detail.startswith("75 tokens/s writing 15 tokens")
     assert "loading the model again" in result.verdict
+
+
+def test_panels_are_siblings_not_nested():
+    from html.parser import HTMLParser
+    from pathlib import Path
+
+    import cs2bot.web
+
+    class Panels(HTMLParser):
+        def __init__(self) -> None:
+            super().__init__()
+            self.stack: list[str] = []
+            self.nested: list[str] = []
+
+        def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+            if tag == "div":
+                panel = dict(attrs).get("data-panel") or ""
+                if panel and any(self.stack):
+                    self.nested.append(panel)
+                self.stack.append(panel)
+
+        def handle_endtag(self, tag: str) -> None:
+            if tag == "div":
+                self.stack.pop()
+
+    parser = Panels()
+    parser.feed((Path(cs2bot.web.__file__).parent / "static" / "index.html").read_text(encoding="utf-8"))
+    assert parser.nested == []
+    assert parser.stack == []
+
+
+def test_a_game_still_running_1x_gsi_gets_a_quiet_answer(client):
+    assert client.post("/api/gsi", json={"provider": {}}).status_code == 204
+
+
+def test_the_1x_gsi_file_is_removed_from_cs2(tmp_path):
+    from cs2bot.config import LEGACY_GSI_CFG, AppConfig, remove_legacy_gsi_cfg
+
+    (tmp_path / LEGACY_GSI_CFG).write_text("x", encoding="utf-8")
+    (tmp_path / "autoexec.cfg").write_text("x", encoding="utf-8")
+    assert remove_legacy_gsi_cfg(AppConfig(game={"cfg_dir": str(tmp_path)}))
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["autoexec.cfg"]
+    assert not remove_legacy_gsi_cfg(AppConfig(game={"cfg_dir": str(tmp_path)}))

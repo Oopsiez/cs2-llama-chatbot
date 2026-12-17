@@ -244,7 +244,7 @@ def _render(engine: Engine) -> Stage:
     settings = engine.config.voice
     stage = Stage(f"voice engine {settings.speak_engine} renders a line")
     if settings.reply_with == "text":
-        return stage.done("off (Reply with is set to text only)")
+        return stage.done("off (Speech replies is switched off)")
     missing = speaking_missing()
     if missing:
         return stage.done(missing, "speaking is not installed")

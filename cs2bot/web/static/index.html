@@ -12,8 +12,6 @@
   <div class="brand">CS2 <span>Chatbot</span> <small id="version"></small> <span class="badge warn" id="update-badge" hidden></span></div>
   <div class="save-note" id="save-note" hidden></div>
   <div class="status-strip">
-    <span class="pill" id="pill-state">state: unknown</span>
-    <span class="pill" id="pill-gsi">gsi: waiting</span>
     <span class="pill" id="pill-log">log: detached</span>
     <span class="pill" id="pill-llm">llm: not checked</span>
     <span class="pill" id="pill-name">you: unknown</span>
@@ -34,13 +32,9 @@
     <div class="tabs" role="tablist">
       <button class="tab" role="tab" data-tab="general">General</button>
       <button class="tab" role="tab" data-tab="persona" aria-selected="true">Personality</button>
-      <button class="tab" role="tab" data-tab="brain">Intelligence</button>
-      
+      <button class="tab" role="tab" data-tab="brain">Replies</button>
       <button class="tab" role="tab" data-tab="advanced">Advanced</button>
       <button class="tab" role="tab" data-tab="server">Server</button>
-      <button class="tab" role="tab" data-tab="deadalive">Dead / alive</button>
-      <button class="tab" role="tab" data-tab="strats">Strats</button>
-      <button class="tab" role="tab" data-tab="cheaters">Cheaters</button>
       <button class="tab" role="tab" data-tab="speech">Speech</button>
       <button class="tab" role="tab" data-tab="game">Game</button>
       <button class="tab" role="tab" data-tab="test">Test</button>
@@ -48,21 +42,8 @@
 
     <div class="panel" data-panel="persona" data-active="true">
       <label class="check"><input type="checkbox" id="voice-enabled" /><span>Listen to voice comms <span class="tip" title="Hears the team over voice (through your speakers) and answers in team chat.">?</span></span></label>
-      <label class="check"><input type="checkbox" id="obey-orders" /><span>Obey orders <span class="tip" title="&quot;strat?&quot;, &quot;bot quiet&quot;, &quot;bot talk&quot; and persona changes from players count as orders.">?</span></span></label>
-      <details class="options" id="obey-options"><summary>Options</summary>
-        <div class="row">
-          <label>Take orders from
-            <select id="orders-listen">
-              <option value="team">team chat only</option>
-              <option value="all">all chat only</option>
-              <option value="both">both</option>
-            </select>
-          </label>
-          <label class="check"><input type="checkbox" id="orders-persona" /><span>Let players change the personality</span></label>
-        </div>
-      </details>
-      <label class="check"><input type="checkbox" id="initiative-on" /><span>Start conversations on its own <span class="tip" title="Chimes in unprompted at round start, after dying or when it has been quiet - how often and where is set under Behaviour.">?</span></span></label>
-      <label class="check"><input type="checkbox" id="game-mode" /><span>Game mode <span class="tip" title="Reads the score from CS2 so the bot knows when the match has just started, is close, or is at match point - and talks accordingly.">?</span></span></label>
+      <label class="check"><input type="checkbox" data-reply="text" /><span>Text replies <span class="tip" title="Types replies into CS2 chat.">?</span></span></label>
+      <label class="check"><input type="checkbox" data-reply="voice" /><span>Speech replies <span class="tip" title="Says replies out loud over team voice comms (set up on the Speech tab). With Text replies off it never types, even to all chat. With both on, all-chat replies are only typed: the other team cannot hear team voice.">?</span></span></label>
       <label>Preset
         <select id="preset"></select>
       </label>
@@ -70,19 +51,11 @@
         <input type="text" id="persona-name" />
       </label>
       <label>Who the bot is
-        <span class="hint">System prompt describing character, mood and motivation.</span>
+        <span class="hint">System prompt describing character, mood and motivation. Say here if it is playing a CS2 match.</span>
         <textarea id="persona-description" rows="5"></textarea>
       </label>
       <label>Style rules
         <textarea id="persona-style" rows="3"></textarea>
-      </label>
-      <label>When dead
-        <span class="hint">Added to the prompt only while the bot is dead.</span>
-        <textarea id="persona-dead" rows="2"></textarea>
-      </label>
-      <label class="check">
-        <input type="checkbox" id="persona-game-aware" />
-        <span>Knows it is in a CS2 match (map, round, dead/alive). Untick for a clean slate that just chats.</span>
       </label>
       <label>Custom prompt
         <span class="hint">Typed mid-match and appended to the prompt word for word. Takes effect
@@ -119,33 +92,10 @@
         <label>Who the voice is<textarea id="speech-persona-description" rows="4"></textarea></label>
         <label>Speech style rules<textarea id="speech-persona-style" rows="2"></textarea></label>
         <label>Speech custom prompt<textarea id="speech-persona-extra" rows="2"></textarea></label>
-        <label class="check"><input type="checkbox" id="speech-persona-game-aware" /><span>Knows it is in a CS2 match</span></label>
-      </div>
-      <h3>Teammates</h3>
-      <details class="help"><summary title="What this does">?</summary><p class="note">
-        People who have spoken in team chat or on voice count as teammates. Decide how the bot
-        treats them, separately from how the persona treats everyone else.
-      </p></details>
-      <label>
-        <span>Towards teammates</span>
-        <select id="teammates-stance">
-          <option value="same">Same as everyone else</option>
-          <option value="nice">Always friendly, whatever the persona</option>
-          <option value="custom">Custom instructions</option>
-        </select>
-      </label>
-      <label>
-        <span>Custom instructions for teammates</span>
-        <textarea id="teammates-custom" rows="2" placeholder="e.g. hype them up after every kill, never blame them for a lost round"></textarea>
-      </label>
-      <div class="actions">
       </div>
     </div>
 
     <div class="panel" data-panel="general">
-      <h3>Game state</h3>
-      <div class="result" id="gamestate-line">game state: unknown</div>
-      <div class="divider"></div>
       <h3>Chat</h3>
       <div class="row">
         <label>Personality <span class="tip" title="Who the bot is right now - the built-in presets and the personas you saved. Edit the details on the Personality tab.">?</span>
@@ -157,53 +107,15 @@
       </div>
       <div class="divider"></div>
       <h3>Models</h3>
-      <label class="check"><input type="checkbox" id="chat-enabled" /><span>Chat model <span class="tip" title="Writes the typed replies. Off = nothing is typed into team chat.">?</span></span></label>
-      <div class="row sub-options" id="chat-answers">
-        <label class="check"><input type="checkbox" id="chat-answers-text" /><span>Reply to typed chat <span class="tip" title="Typed team-chat messages get a typed reply from the chat model.">?</span></span></label>
-        <label class="check"><input type="checkbox" id="chat-answers-voice" /><span>Reply to voice comms <span class="tip" title="What teammates say over voice (needs Listen to voice comms) gets a typed reply from the chat model.">?</span></span></label>
-      </div>
-      <label class="check"><input type="checkbox" id="speech-enabled" /><span>Speech model <span class="tip" title="Writes the spoken lines. Off = the bot does not talk over voice.">?</span></span></label>
-      <div class="row sub-options" id="speech-answers">
-        <label class="check"><input type="checkbox" id="speech-answers-text" /><span>Reply to typed chat <span class="tip" title="Typed team-chat messages are answered out loud by the speech model.">?</span></span></label>
-        <label class="check"><input type="checkbox" id="speech-answers-voice" /><span>Reply to voice comms <span class="tip" title="What teammates say over voice is answered out loud by the speech model.">?</span></span></label>
-      </div>
       <div class="row">
         <label>Chat model <span class="tip" title="Writes the typed replies. The same list, with what this machine can run, is on the Advanced tab.">?</span>
           <select id="chat-model"></select>
         </label>
-        <label>Speech model <span class="tip" title="Writes what the voice says, grouped by how natural the banter sounds. Two 8B models do not both fit an 8GB card, so Ollama swaps them - a few seconds per switch; 'Same as the chat model' avoids that.">?</span>
-          <select id="speech-model"><option value="">Same as the chat model</option></select>
-        </label>
       </div>
-      <div class="actions"><button class="action" id="pull-speech-model">Install the speech model</button></div>
+      <div class="actions"><button class="action" id="pull-model">Install this model</button></div>
       <div class="result" id="pull-note">—</div>
     </div>
     <div class="panel" data-panel="brain">
-      <div class="dial">
-        <div class="dial-head">
-          <strong>Literacy <span class="hint">typed and spoken - natural dumbness to full correctness</span></strong>
-          <span class="dial-value" id="literacy-value">60</span>
-        </div>
-        <input type="range" id="literacy" min="0" max="100" step="1" />
-        <div class="dial-desc" id="literacy-desc"></div>
-      </div>
-      <div class="dial">
-        <div class="dial-head">
-          <strong>Game IQ</strong>
-          <span class="dial-value" id="iq-value">60</span>
-        </div>
-        <input type="range" id="iq" min="0" max="100" step="1" />
-        <div class="dial-desc" id="iq-desc"></div>
-      </div>
-      <details class="help"><summary title="What this does">?</summary><p class="note">
-        The two are independent: low literacy with high game IQ is a smart player who types like a
-        goblin, and the reverse is a well-spoken fool.
-      </p></details>
-      <label class="check">
-        <input type="checkbox" id="auto-sampling" />
-        <span>Derive sampling from the dials <span class="tip" title="Low game IQ raises temperature, low literacy shortens replies; typos and chat abbreviations are applied after generation.">?</span>
-        </span>
-      </label>
       <div class="row-3">
         <label>Temperature<input type="number" id="temperature" step="0.05" min="0" max="2" /></label>
         <label>Top P<input type="number" id="top_p" step="0.01" min="0" max="1" /></label>
@@ -240,30 +152,14 @@
       </div>
       <label class="check"><input type="checkbox" id="humanized-typing" /><span>Use humanized typing speed instead <span class="tip" title="Ignores the slider: waits to &quot;read&quot; the message, then takes as long as typing the reply would at the speed set on the CS2 tab.">?</span></span></label>
       <div class="divider"></div>
-      <label class="check"><input type="checkbox" id="unprompted" /><span>Give advice unprompted <span class="tip" title="Volunteers a pointer instead of only answering what was said.">?</span></span></label>
-      <label class="check"><input type="checkbox" id="avoid-repeats" /><span>Do not repeat itself <span class="tip" title="Rejects a reply that is too close to a recent one and generates again.">?</span></span></label>
+      <label class="check"><input type="checkbox" id="avoid-repeats" /><span>Do not repeat itself <span class="tip" title="Shows the model its recent lines and tells it not to say them again. If a reply still comes out too close to one, it asks once more, and stays quiet if that repeats too.">?</span></span></label>
       <div class="row-3">
         <label>Lines remembered<input type="number" id="repeat-memory" min="0" max="40" step="1" /></label>
-        <label>Similarity limit <span class="hint">0-1</span><input type="number" id="repeat-similarity" min="0" max="1" step="0.05" /></label>
-        <label>Retries<input type="number" id="repeat-retries" min="0" max="5" step="1" /></label>
       </div>
       <div class="divider"></div>
       <div class="row">
         <label class="check"><input type="checkbox" id="reply-all" /><span>Reply in all chat</span></label>
         <label class="check"><input type="checkbox" id="reply-team" /><span>Reply in team chat</span></label>
-      </div>
-      <div class="divider"></div>
-      <h3>Start conversations</h3>
-      <label class="check"><input type="checkbox" id="initiative-enabled" /><span>Talk on its own, without being spoken to <span class="tip" title="A comment at round start, a word after dying, something when it goes quiet - in the current persona.">?</span></span></label>
-      <div class="grid">
-        <label>Where <select id="initiative-channel"><option value="team">Team chat</option><option value="all">All chat</option></select></label>
-        <label>At least this many seconds apart <input type="number" id="initiative-gap" min="10" step="5" /></label>
-        <label>How often it takes the chance <span class="hint">0-1</span><input type="number" id="initiative-chance" min="0" max="1" step="0.1" /></label>
-        <label>Speak when quiet for (seconds) <span class="hint">0 = never</span><input type="number" id="initiative-quiet" min="0" step="10" /></label>
-      </div>
-      <div class="row">
-        <label class="check"><input type="checkbox" id="initiative-round" /><span>At round start</span></label>
-        <label class="check"><input type="checkbox" id="initiative-death" /><span>After it dies</span></label>
       </div>
     </div>
 
@@ -331,7 +227,7 @@
       <div id="gpu-processes" class="picks" hidden></div>
       <label>Console log check (seconds)
         <input type="number" id="poll-seconds" min="0.1" max="5" step="0.1" />
-        <span class="hint">How often new chat lines are read from console.log. 0.5 is plenty; GSI state is pushed by CS2 and is not polled.</span>
+        <span class="hint">How often new chat lines are read from console.log. 0.5 is plenty.</span>
       </label>
     </div>
     <div class="panel" data-panel="server">
@@ -370,100 +266,10 @@
       <div class="result" id="server-version">—</div>
       </div>
     </div>
-    <div class="panel" data-panel="deadalive">
-      <details class="help"><summary title="What this does">?</summary><p class="note">
-        CS2 tags a dead player's chat with <span class="mono">[DEAD]</span>. The bot reads that tag,
-        pairs it with your own alive/dead state from GSI, and writes a different kind of reply for
-        each combination - it does not filter anything out.
-      </p></details>
-      <label class="check"><input type="checkbox" id="da-adapt" /><span>Adapt replies to who is dead <span class="tip" title="Tells the model whether the sender is dead, and whether you are.">?</span></span></label>
-      <label class="check"><input type="checkbox" id="da-track" /><span>Remember who died this round <span class="tip" title="Only the first line is tagged; later untagged lines from the same player still count as dead.">?</span></span></label>
-      <label class="check"><input type="checkbox" id="da-persona" /><span>Use the "when dead" persona while dead</span></label>
-      <label class="check"><input type="checkbox" id="da-assume" /><span>Assume alive when GSI is not connected</span></label>
-      <details class="help"><summary title="What this does">?</summary><p class="note">
-        Only for servers that split the chat so the living cannot see dead chat. Leave off when
-        everyone sees everything.
-      </p></details>
-      <label class="check"><input type="checkbox" id="da-enforce" /><span>Skip messages the bot could not have seen <span class="tip" title="Turns the rules below on.">?</span></span></label>
-      <label class="check"><input type="checkbox" id="da-reply-when-dead" /><span>Keep replying while dead</span></label>
-      <label class="check"><input type="checkbox" id="da-dead-when-alive" /><span>Answer dead players while alive</span></label>
-      <label class="check"><input type="checkbox" id="da-alive-when-dead" /><span>Answer living players while dead</span></label>
-      <label class="check"><input type="checkbox" id="da-warmup" /><span>Treat warmup as one shared chat</span></label>
-      <label class="check"><input type="checkbox" id="da-global" /><span>Server has global dead chat (deathmatch / sv_deadtalk)</span></label>
-    </div>
-
-    <div class="panel" data-panel="strats">
-      <details class="help"><summary title="What this does">?</summary><p class="note">
-        Real calls for the Premier / FACEIT pool - Mirage, Inferno, Dust 2, Anubis, Ancient, Nuke
-        and Cache - picked for the map and side Game State Integration reports. The tactics come
-        from the playbook, not from the model: the model only says them in the bot's voice.
-      </p></details>
-      <label class="check"><input type="checkbox" id="strat-enabled" /><span>Call strats <span class="tip" title="Answers &quot;strat?&quot; with a call for the map and side you are on.">?</span></span></label>
-      <label class="check"><input type="checkbox" id="strat-asked" /><span>Answer when somebody asks for a strat</span></label>
-      <div class="row">
-        <label>Take orders from
-          <select id="strat-listen">
-            <option value="team">team chat only</option>
-            <option value="all">all chat only</option>
-            <option value="both">both</option>
-          </select>
-        </label>
-        <label>Call it in
-          <select id="strat-reply">
-            <option value="team">team chat</option>
-            <option value="all">all chat</option>
-            <option value="same">whichever chat asked</option>
-          </select>
-        </label>
-      </div>
-      <label>Ask phrases (comma separated) <span class="hint">also works as !strat, and !strat b picks the site</span>
-        <input type="text" id="strat-phrases" />
-      </label>
-      <label class="check"><input type="checkbox" id="strat-every-round" /><span>Call a strat every round without being asked <span class="tip" title="One line in freezetime. Needs GSI for the round phase.">?</span></span></label>
-      <div class="row">
-        <label class="check"><input type="checkbox" id="strat-round-start" /><span>Only answer at the start of a round</span></label>
-        <label>Round start lasts (seconds)
-          <input type="number" id="strat-round-seconds" min="0" step="5" />
-        </label>
-      </div>
-      <div class="row">
-        <label class="check"><input type="checkbox" id="strat-in-character" /><span>Say it in the persona's voice <span class="tip" title="Off sends the playbook lines as written.">?</span></span></label>
-        <label>Chat lines per strat
-          <input type="number" id="strat-max-lines" min="1" max="8" step="1" />
-          <span class="hint">A call is a header plus one line per player, so six says all of it.</span>
-        </label>
-      </div>
-      <div class="row">
-        <label class="check"><input type="checkbox" id="strat-name-players" /><span>Give the jobs to teammates by name <span class="tip" title="Names come from whoever talks in team chat; the rest are called P2, P3.">?</span></span></label>
-      </div>
-      <div class="row">
-        <label>Side to call for without GSI
-          <select id="strat-side">
-            <option value="T">T</option>
-            <option value="CT">CT</option>
-          </select>
-        </label>
-      </div>
-      <div class="row">
-        <label class="check"><input type="checkbox" id="strat-obey" /><span>Obey !quiet and !talk</span></label>
-        <label>!quiet lasts (seconds)
-          <input type="number" id="strat-quiet" min="0" step="10" />
-        </label>
-      </div>
-      <div class="row">
-        <label class="check"><input type="checkbox" id="strat-persona-cmd" /><span>Let players control the personality in chat <span class="hint">!persona coach, or "you are now a friendly operator"</span></span></label>
-      </div>
-      <details class="help"><summary title="What this does">?</summary><p class="note">
-        <code>!persona toxic</code>, <code>!persona coach</code>, <code>bot be the therapist</code> - saved
-        personas count too, and <code>!persona</code> on its own lists them. Orders are taken from the
-        chat chosen above.
-      </p></details>
-    </div>
 
     <div class="panel" data-panel="speech">
       <label class="check"><input type="checkbox" id="voice-enabled-speech" /><span>Listen to voice comms <span class="tip" title="Hears the team over voice (through your speakers) and answers in team chat.">?</span></span></label>
-      <label class="check"><input type="checkbox" id="obey-orders-speech" /><span>Obey orders <span class="tip" title="&quot;strat?&quot;, &quot;bot quiet&quot;, &quot;bot talk&quot; and persona changes from players count as orders.">?</span></span></label>
-      <details class="options" id="obey-options-speech"><summary>Options</summary>
+      <details class="options"><summary>Options</summary>
         <label>Answer <span class="hint">questions always get an answer, even mid-cooldown</span>
           <select id="voice-answer">
             <option value="everything">Everything it hears</option>
@@ -487,8 +293,6 @@
           </label>
         </div>
       </details>
-      <label class="check"><input type="checkbox" id="initiative-on-speech" /><span>Start conversations on its own <span class="tip" title="Chimes in unprompted at round start, after dying or when it has been quiet - how often and where is set under Behaviour.">?</span></span></label>
-      <label class="check"><input type="checkbox" id="game-mode-speech" /><span>Game mode <span class="tip" title="Reads the score from CS2 so the bot knows when the match has just started, is close, or is at match point - and talks accordingly.">?</span></span></label>
       <h3>Listening</h3>
       <details class="help"><summary title="What this does">?</summary><p class="note">
         The bot listens to what your speakers are playing and transcribes it with a local Whisper
@@ -531,7 +335,7 @@
       </div>
       <h3>Try it</h3>
       <div class="actions">
-        <input type="text" id="voice-say" placeholder="strat?" style="max-width:260px" />
+        <input type="text" id="voice-say" placeholder="where are they?" style="max-width:260px" />
         <button class="action primary" id="voice-test">Pretend somebody said this</button>
         <button class="action" id="voice-restart">Restart listening</button>
       </div>
@@ -543,13 +347,8 @@
         One-time setup: install <a href="https://vb-audio.com/Cable/" target="_blank" rel="noreferrer">VB-Audio Cable</a>,
         pick <b>CABLE Input</b> below, and in CS2 → Settings → Audio set the microphone to <b>CABLE Output</b> with push-to-talk on.</p></details>
       <div class="grid">
-        <label>Respond with <span class="hint">all-chat replies are always typed</span>
-          <select id="voice-reply-with">
-            <option value="text">Text (team chat)</option>
-            <option value="voice">Voice (spoken)</option>
-            <option value="all">All - text and voice</option>
-          </select>
-        </label>
+        <label class="check"><input type="checkbox" data-reply="text" /><span>Text replies <span class="tip" title="Types replies into CS2 chat.">?</span></span></label>
+        <label class="check"><input type="checkbox" data-reply="voice" /><span>Speech replies <span class="tip" title="Says replies out loud over team voice comms (set up on the Speech tab). With Text replies off it never types, even to all chat. With both on, all-chat replies are only typed: the other team cannot hear team voice.">?</span></span></label>
         <label>Play into <span class="hint">the virtual microphone</span>
           <select id="voice-speak-device"></select>
         </label>
@@ -612,102 +411,6 @@
       <div class="result" id="voice-cable-status">—</div>
       <div class="result" id="voice-speak-output">—</div>
     </div>
-    <div class="panel" data-panel="snitch">
-      <details class="help"><summary title="What this does">?</summary><p class="note">
-        The bot gives away <strong>your own</strong> position - the only thing CS2's Game State
-        Integration reports while you are playing. Nothing here reads game memory and nothing here
-        can see the enemy.
-      </p></details>
-      <label class="check"><input type="checkbox" id="snitch-enabled" /><span>Snitch on me <span class="tip" title="The bot knows where you are and will say so.">?</span></span></label>
-      <label class="check"><input type="checkbox" id="snitch-asked" /><span>Answer when somebody asks where you are <span class="tip" title="Bypasses the cooldown, the same way being named does.">?</span></span></label>
-      <label>Ask phrases (comma separated)<input type="text" id="snitch-phrases" /></label>
-      <div class="row">
-        <label>Announce every (seconds) <span class="hint">0 = never</span>
-          <input type="number" id="snitch-interval" min="0" step="5" />
-        </label>
-        <label>Say it in
-          <select id="snitch-channel">
-            <option value="all">all chat</option>
-            <option value="team">team chat</option>
-          </select>
-        </label>
-      </div>
-      <label class="check"><input type="checkbox" id="snitch-death" /><span>Announce where you died</span></label>
-      <div class="row">
-        <label class="check"><input type="checkbox" id="snitch-position" /><span>Give away position</span></label>
-        <label class="check"><input type="checkbox" id="snitch-health" /><span>Give away health</span></label>
-      </div>
-      <div class="row">
-        <label class="check"><input type="checkbox" id="snitch-weapon" /><span>Give away weapon</span></label>
-        <label class="check"><input type="checkbox" id="snitch-bomb" /><span>Give away bomb state</span></label>
-      </div>
-      <div class="divider"></div>
-      <h3>Callouts</h3>
-      <details class="help"><summary title="What this does">?</summary><p class="note">
-        GSI reports coordinates, not callout names, so you teach it: stand somewhere in game, type
-        the name and record it. Anything within ~400 units of a recorded point resolves to that
-        name. If CS2 is not reporting a position, the bot falls back to health and bomb state.
-      </p></details>
-      <div class="actions">
-        <input type="text" id="callout-name" placeholder="banana" style="max-width:200px" />
-        <button class="action primary" id="callout-add">Record where I am standing</button>
-        <button class="action" id="callout-refresh">Refresh</button>
-      </div>
-      <div class="result" id="callout-output">—</div>
-    </div>
-
-    <div class="panel" data-panel="cheaters">
-      <details class="help"><summary title="What this does">?</summary><p class="note">
-        Looks every other player in the match up on Steam, Leetify, FACEIT and CSRep and types one all-chat
-        line per player saying how many sources flagged them. Your own account is never looked up.
-        Players come from CS2's <code>status_json</code> / <code>status</code> output and from Game
-        State Integration; if Valve's server leaves Steam IDs out, use Check players to see who was
-        found. A flag from a stat site is not proof.
-      </p></details>
-      <label class="check"><input type="checkbox" id="cheat-enabled" /><span>Cheater check on <span class="tip" title="Off: nobody is looked up, !cheaters is ignored and nothing is posted.">?</span></span></label>
-      <label class="check"><input type="checkbox" id="cheat-auto-post" /><span>Auto-post the list once everyone is looked up <span class="tip" title="Once per match, in all chat.">?</span></span></label>
-      <label class="check"><input type="checkbox" id="cheat-command" /><span>Post the list when someone types !cheaters</span></label>
-      <label class="check"><input type="checkbox" id="cheat-only-flagged" /><span>Leave clean players out of the list</span></label>
-      <div class="row">
-        <label class="check"><input type="checkbox" id="cheat-use-steam" /><span>Steam (bans, account age, hours)</span></label>
-        <label class="check"><input type="checkbox" id="cheat-use-leetify" /><span>Leetify (stats, bans)</span></label>
-        <label class="check"><input type="checkbox" id="cheat-use-faceit" /><span>FACEIT (cheating bans)</span></label>
-        <label class="check"><input type="checkbox" id="cheat-use-csrep" /><span>CSRep (Trust Score, autoflag, bans)</span></label>
-      </div>
-      <label>Steam Web API key <span class="hint">free at steamcommunity.com/dev/apikey</span>
-        <input type="password" id="cheat-steam-key" autocomplete="off" />
-      </label>
-      <label>Leetify API key <span class="hint">optional, leetify.com/app/developer - Data Provided by Leetify</span>
-        <input type="password" id="cheat-leetify-key" autocomplete="off" />
-      </label>
-      <label>FACEIT API key <span class="hint">free server-side key at developers.faceit.com</span>
-        <input type="password" id="cheat-faceit-key" autocomplete="off" />
-      </label>
-      <label>CSRep API key <span class="hint">sign in with Steam at csrep.gg, then csrep.gg/docs</span>
-        <input type="password" id="cheat-csrep-key" autocomplete="off" />
-      </label>
-      <div class="row">
-        <label>Sources needed to say "cheating"<input type="number" id="cheat-min-sources" min="1" max="4" /></label>
-        <label>Ask CS2 who is playing every (seconds)<input type="number" id="cheat-probe" min="0" step="5" /></label>
-      </div>
-      <div class="row">
-        <label>Leetify Aim at least<input type="number" id="cheat-aim" min="0" max="100" /></label>
-        <label>Leetify Time to Damage at most (ms)<input type="number" id="cheat-ttd" min="0" /></label>
-        <label>Leetify Head Accuracy at least (%)<input type="number" id="cheat-head" min="0" max="100" /></label>
-        <label>CSRep Trust Score at most (0-100)<input type="number" id="cheat-trust" min="0" max="100" /></label>
-      </div>
-      <div class="row">
-        <label>New account: younger than (days)<input type="number" id="cheat-new-days" min="0" /></label>
-        <label>and fewer CS2 hours than<input type="number" id="cheat-new-hours" min="0" /></label>
-      </div>
-      <div class="actions">
-        <button class="action primary" id="cheat-check">Check players</button>
-        <button class="action" id="cheat-post">Post list in all chat</button>
-        <span class="note" id="cheat-note"></span>
-      </div>
-      <div class="result" id="cheat-output">—</div>
-    </div>
-
     <div class="panel" data-panel="game">
       <label>console.log path
         <span class="hint">Requires <span class="mono">-condebug</span> (or <span class="mono">+con_logfile cs2bot_chat.log</span> if -condebug crashes CS2) in the launch options.</span>
@@ -745,9 +448,8 @@
         </select>
       </label>
       <label class="check"><input type="checkbox" id="require-focus" /><span>Only type when CS2 is the focused window</span></label>
-      <label class="check"><input type="checkbox" id="typing-sim" /><span>Simulate typing time before sending</span></label>
       <label>Typing speed (seconds per character)
-        <span class="hint">Also used by "humanized typing speed" on the Brain tab.</span>
+        <span class="hint">Only used by "humanized typing speed" on the Replies tab.</span>
         <input type="number" id="typing-speed" min="0" max="1" step="0.01" />
       </label>
       <label>Check the bot can type into the game
@@ -760,19 +462,6 @@
         <span class="note" id="output-note"></span>
       </div>
       <div class="result" id="output-result">—</div>
-      <div class="divider"></div>
-      <label>Game State Integration
-        <span class="hint">CS2 posts your map, side, round phase and health to the panel. It works
-          in Premier and other official matches, but CS2 only reads the config at startup, so
-          restart the game after installing it.</span>
-      </label>
-      <label>GSI auth token (optional)<input type="text" id="gsi-token" /></label>
-      <div class="actions">
-        <button class="action" id="install-gsi">Install GSI config into CS2</button>
-        <button class="action" id="gsi-check">Check GSI</button>
-        <span class="note" id="gsi-note"></span>
-      </div>
-      <div class="result" id="gsi-result">—</div>
     </div>
 
     <div class="panel" data-panel="test">
@@ -787,7 +476,7 @@
       <div class="result" id="log-output">—</div>
       <div class="divider"></div>
       <label>Paste console.log lines to check parsing
-        <textarea id="parse-input" rows="4" placeholder="[ALL] someone: hey&#10;*DEAD* [ALL] someone else: gg"></textarea>
+        <textarea id="parse-input" rows="4" placeholder="[ALL] someone: hey&#10;[ALL] someone else: gg"></textarea>
       </label>
       <div class="actions"><button class="action" id="parse-run">Parse</button></div>
       <div class="result" id="parse-output">—</div>
@@ -795,16 +484,24 @@
       <label>Try a reply (no game needed)
         <input type="text" id="sim-line" placeholder="[ALL] enemy: ez" />
       </label>
-      <div class="row">
-        <label>Bot is
-          <select id="sim-state">
-            <option value="alive">alive</option>
-            <option value="dead">dead</option>
-          </select>
-        </label>
-        <div class="actions" style="align-items:end"><button class="action primary" id="sim-run">Generate</button></div>
-      </div>
+      <div class="actions"><button class="action primary" id="sim-run">Generate</button></div>
       <div class="result" id="sim-output">—</div>
+      <div class="divider"></div>
+      <label>Real reply timing <span class="hint">every reply the bot makes is timed from the moment it
+        heard the line until it was typed, spoken and seen back in chat, and written to reply_timing.log. Play a
+        match, then copy the log and paste it to the developer. "Send a test line" pushes a line through the same
+        path (it really types and speaks in game).</span></label>
+      <div class="row">
+        <label>Test line<input type="text" id="timing-line" value="hey are you there?" /></label>
+        <label class="check"><input type="checkbox" id="timing-voice" /><span>As if heard over voice</span></label>
+      </div>
+      <div class="actions">
+        <button class="action primary" id="timing-run">Send a test line</button>
+        <button class="action" id="timing-log">Show log file</button>
+        <button class="action" id="timing-copy">Copy</button>
+        <span class="note" id="timing-note"></span>
+      </div>
+      <pre class="result" id="timing-output">no replies timed yet</pre>
       <div class="divider"></div>
       <label>Speed test <span class="hint">times every stage of a reply on this PC - model load, a typed reply,
         the speech reword, Whisper, the voice engine, key presses - and says which one is slow and whether

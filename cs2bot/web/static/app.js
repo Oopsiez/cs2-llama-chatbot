@@ -18,11 +18,9 @@ const BINDINGS = {
   "persona-name": ["persona.name", "text"],
   "persona-description": ["persona.description", "text"],
   "persona-style": ["persona.style_notes", "text"],
-  "persona-dead": ["persona.dead_notes", "text"],
   "persona-extra": ["persona.extra_instructions", "text"],
   "persona-banned": ["persona.banned_words", "list"],
   "persona-maxchars": ["persona.max_reply_chars", "int"],
-  "persona-game-aware": ["persona.game_aware", "bool"],
   "speech-same-persona": ["speech_same_persona", "bool"],
   "speech-max-sentences": ["speech_max_sentences", "int"],
   "speech-max-words": ["speech_max_words", "int"],
@@ -31,39 +29,22 @@ const BINDINGS = {
   "speech-persona-description": ["speech_persona.description", "text"],
   "speech-persona-style": ["speech_persona.style_notes", "text"],
   "speech-persona-extra": ["speech_persona.extra_instructions", "text"],
-  "speech-persona-game-aware": ["speech_persona.game_aware", "bool"],
-  "speech-model": ["llm.speech_ollama_model", "text"],
   "chat-model": ["llm.ollama_model", "text"],
-  "chat-enabled": ["llm.chat_enabled", "bool"],
-  "speech-enabled": ["llm.speech_enabled", "bool"],
-  "chat-answers-text": ["llm.chat_answers_text", "bool"],
-  "chat-answers-voice": ["llm.chat_answers_voice", "bool"],
-  "speech-answers-text": ["llm.speech_answers_text", "bool"],
-  "speech-answers-voice": ["llm.speech_answers_voice", "bool"],
   "poll-seconds": ["game.poll_seconds", "float"],
-  "teammates-stance": ["teammates.stance", "text"],
-  "teammates-custom": ["teammates.custom", "text"],
 
-  iq: ["behavior.intelligence", "int"],
-  literacy: ["behavior.literacy", "int"],
-  unprompted: ["behavior.unprompted_advice", "bool"],
   "avoid-repeats": ["behavior.avoid_repeats", "bool"],
   "repeat-memory": ["behavior.repeat_memory", "int"],
-  "repeat-similarity": ["behavior.repeat_similarity", "float"],
-  "repeat-retries": ["behavior.repeat_retries", "int"],
   reply_probability: ["behavior.reply_probability", "float"],
   cooldown: ["behavior.cooldown_seconds", "float"],
   history_turns: ["behavior.history_turns", "int"],
   trigger_words: ["behavior.trigger_words", "list"],
   ignore_players: ["behavior.ignore_players", "list"],
-  "typing-sim": ["behavior.typing_simulation", "bool"],
   "typing-speed": ["behavior.typing_delay_per_char", "float"],
   "reply-delay": ["behavior.reply_delay", "float"],
   "humanized-typing": ["behavior.humanized_typing", "bool"],
   "addressed-always": ["behavior.always_reply_when_addressed", "bool"],
   "addressed-only": ["behavior.only_reply_when_addressed", "bool"],
 
-  "auto-sampling": ["generation.auto_from_intelligence", "bool"],
   temperature: ["generation.temperature", "float"],
   top_p: ["generation.top_p", "float"],
   top_k: ["generation.top_k", "int"],
@@ -81,79 +62,9 @@ const BINDINGS = {
   "ollama-key": ["llm.ollama_api_key", "text"],
   "ollama-verify": ["llm.ollama_verify_tls", "bool"],
 
-  "da-adapt": ["dead_alive.adapt_replies", "bool"],
-  "da-track": ["dead_alive.track_players", "bool"],
-  "da-enforce": ["dead_alive.enforce_visibility", "bool"],
-  "da-reply-when-dead": ["dead_alive.reply_when_dead", "bool"],
-  "da-dead-when-alive": ["dead_alive.reply_to_dead_when_alive", "bool"],
-  "da-alive-when-dead": ["dead_alive.reply_to_alive_when_dead", "bool"],
-  "da-warmup": ["dead_alive.treat_warmup_as_global", "bool"],
-  "da-global": ["dead_alive.dead_chat_is_global", "bool"],
-  "da-persona": ["dead_alive.use_dead_persona", "bool"],
-  "da-assume": ["dead_alive.assume_alive_without_gsi", "bool"],
-  "cheat-enabled": ["cheat_check.enabled", "bool"],
-  "cheat-auto-post": ["cheat_check.auto_post", "bool"],
-  "cheat-command": ["cheat_check.obey_command", "bool"],
-  "cheat-only-flagged": ["cheat_check.only_flagged", "bool"],
-  "cheat-use-steam": ["cheat_check.use_steam", "bool"],
-  "cheat-use-leetify": ["cheat_check.use_leetify", "bool"],
-  "cheat-use-faceit": ["cheat_check.use_faceit", "bool"],
-  "cheat-use-csrep": ["cheat_check.use_csrep", "bool"],
-  "cheat-steam-key": ["cheat_check.steam_api_key", "text"],
-  "cheat-leetify-key": ["cheat_check.leetify_api_key", "text"],
-  "cheat-faceit-key": ["cheat_check.faceit_api_key", "text"],
-  "cheat-csrep-key": ["cheat_check.csrep_api_key", "text"],
-  "cheat-min-sources": ["cheat_check.min_sources", "int"],
-  "cheat-probe": ["cheat_check.probe_seconds", "float"],
-  "cheat-aim": ["cheat_check.leetify_aim_at_least", "float"],
-  "cheat-ttd": ["cheat_check.leetify_reaction_ms_at_most", "float"],
-  "cheat-head": ["cheat_check.leetify_headshot_at_least", "float"],
-  "cheat-trust": ["cheat_check.csrep_trust_at_most", "float"],
-  "cheat-new-days": ["cheat_check.new_account_days", "int"],
-  "cheat-new-hours": ["cheat_check.new_account_hours", "int"],
 
-  "strat-enabled": ["strategy.enabled", "bool"],
-  "strat-asked": ["strategy.answer_when_asked", "bool"],
-  "strat-listen": ["strategy.listen_channel", "text"],
-  "strat-reply": ["strategy.reply_channel", "text"],
-  "strat-phrases": ["strategy.request_phrases", "list"],
-  "strat-every-round": ["strategy.call_every_round", "bool"],
-  "strat-round-start": ["strategy.round_start_only", "bool"],
-  "strat-round-seconds": ["strategy.round_start_seconds", "float"],
-  "strat-in-character": ["strategy.in_character", "bool"],
-  "strat-max-lines": ["strategy.max_lines", "int"],
-  "strat-name-players": ["strategy.name_players", "bool"],
-  "strat-side": ["strategy.fallback_side", "text"],
-  "strat-obey": ["strategy.obey_commands", "bool"],
-  "obey-orders": ["strategy.obey_commands", "bool"],
-  "obey-orders-speech": ["strategy.obey_commands", "bool"],
-  "orders-listen": ["strategy.listen_channel", "text"],
-  "orders-persona": ["strategy.obey_persona_commands", "bool"],
-  "strat-quiet": ["strategy.quiet_seconds", "float"],
-  "strat-persona-cmd": ["strategy.obey_persona_commands", "bool"],
 
-  "snitch-enabled": ["snitch.enabled", "bool"],
-  "snitch-asked": ["snitch.answer_when_asked", "bool"],
-  "snitch-phrases": ["snitch.request_phrases", "list"],
-  "snitch-interval": ["snitch.announce_interval", "float"],
-  "snitch-channel": ["snitch.channel", "text"],
-  "snitch-death": ["snitch.announce_on_death", "bool"],
-  "snitch-position": ["snitch.reveal_position", "bool"],
-  "snitch-health": ["snitch.reveal_health", "bool"],
-  "snitch-weapon": ["snitch.reveal_weapon", "bool"],
-  "snitch-bomb": ["snitch.reveal_bomb", "bool"],
 
-  "initiative-enabled": ["initiative.enabled", "bool"],
-  "initiative-on": ["initiative.enabled", "bool"],
-  "initiative-on-speech": ["initiative.enabled", "bool"],
-  "game-mode": ["behavior.game_mode", "bool"],
-  "game-mode-speech": ["behavior.game_mode", "bool"],
-  "initiative-channel": ["initiative.channel", "text"],
-  "initiative-gap": ["initiative.min_gap_seconds", "number"],
-  "initiative-chance": ["initiative.chance", "number"],
-  "initiative-quiet": ["initiative.when_quiet_seconds", "number"],
-  "initiative-round": ["initiative.on_round_start", "bool"],
-  "initiative-death": ["initiative.on_death", "bool"],
 
   "log-path": ["game.console_log_path", "text"],
   "cfg-dir": ["game.cfg_dir", "text"],
@@ -167,11 +78,9 @@ const BINDINGS = {
   "output-backend": ["game.output_backend", "text"],
   "require-focus": ["game.require_focus", "bool"],
 
-  "gsi-token": ["gsi.auth_token", "text"],
 
   "voice-speak-engine": ["voice.speak_engine", "text"],
   "voice-device": ["voice.device", "text"],
-  "voice-reply-with": ["voice.reply_with", "text"],
   "voice-speak-device": ["voice.speak_device", "text"],
   "voice-speak-monitor": ["voice.speak_monitor", "bool"],
   "voice-monitor-device": ["voice.monitor_device", "text"],
@@ -192,21 +101,6 @@ const BINDINGS = {
   "voice-floor": ["voice.noise_floor", "float"],
 };
 
-const LITERACY_DESCRIPTIONS = [
-  [15, "Barely literate: a few lowercase words, no punctuation, frequent typos."],
-  [35, "Careless: one short lowercase line, chat abbreviations, some typos."],
-  [60, "Average: short sentences, mostly lowercase, light slang."],
-  [85, "Clear: plain sentences, correct spelling, minimal slang."],
-  [101, "Precise: correct grammar and punctuation, well-chosen words."],
-];
-
-const IQ_DESCRIPTIONS = [
-  [15, "Clueless: no tactics, wrong callouts, reacts to the last thing said."],
-  [35, "Weak game sense: vague advice, confident but usually wrong."],
-  [60, "Average game sense: basic economy and callouts, no deep reads."],
-  [85, "Strong: concrete callouts, economy awareness, reads the enemy."],
-  [101, "Professional: map knowledge, utility, timings - and right about them."],
-];
 
 function getPath(obj, path) {
   return path.split(".").reduce((acc, key) => (acc == null ? acc : acc[key]), obj);
@@ -235,34 +129,30 @@ function writeField(el, kind, value) {
 
 function renderConfig() {
   renderPresetChoices();
-  keepChosen($("speech-model"), config.llm.speech_ollama_model);
   keepChosen($("chat-model"), config.llm.ollama_model);
   for (const [id, [path, kind]] of Object.entries(BINDINGS)) {
     const el = $(id);
     if (el) writeField(el, kind, getPath(config, path));
   }
   renderPlacement();
-  renderOrderOptions();
-  renderModelOptions();
   $("speech-persona-block").style.display = config.speech_same_persona ? "none" : "";
   const remote = isRemote(config.llm.ollama_url);
   $("use-server").checked = remote;
   $("server-block").style.display = remote ? "" : "none";
   $("reply-all").checked = config.behavior.reply_channels.includes("all");
   $("reply-team").checked = config.behavior.reply_channels.includes("team");
+  renderReplyModes();
   renderDials();
   renderSavedPersonas();
 }
 
+function renderReplyModes() {
+  const mode = config.voice.reply_with;
+  for (const el of document.querySelectorAll("[data-reply]"))
+    el.checked = el.dataset.reply === "text" ? mode !== "voice" : mode !== "text";
+}
+
 function renderDials() {
-  for (const [id, field, table] of [
-    ["iq", "intelligence", IQ_DESCRIPTIONS],
-    ["literacy", "literacy", LITERACY_DESCRIPTIONS],
-  ]) {
-    const value = config.behavior[field];
-    $(`${id}-value`).textContent = value;
-    $(`${id}-desc`).textContent = table.find(([limit]) => value < limit)[1];
-  }
   $("delay-value").textContent = config.behavior.humanized_typing
     ? "typing speed"
     : `${Number(config.behavior.reply_delay).toFixed(1)}s`;
@@ -312,8 +202,6 @@ const SECTION_NAMES = {
   voice: "voice",
   game: "CS2",
   generation: "sampling",
-  strategy: "strats",
-  cheat_check: "cheater check",
   enabled: "bot on/off",
 };
 
@@ -362,9 +250,22 @@ function bindInputs() {
       setPath(config, path, readField(el, kind));
       for (const [other, [otherPath]] of Object.entries(BINDINGS))
         if (other !== id && otherPath === path && $(other)) writeField($(other), kind, readField(el, kind));
-      if (["iq", "literacy", "reply-delay", "humanized-typing"].includes(id)) renderDials();
-      if (path === "strategy.obey_commands") renderOrderOptions();
-      if (path === "llm.chat_enabled" || path === "llm.speech_enabled") renderModelOptions();
+      if (["reply-delay", "humanized-typing"].includes(id)) renderDials();
+      scheduleSave();
+    });
+  }
+  for (const el of document.querySelectorAll("[data-reply]")) {
+    el.addEventListener("input", () => {
+      const on = (kind) => document.querySelector(`[data-reply="${kind}"]`).checked;
+      const text = el.dataset.reply === "text" ? el.checked : on("text");
+      const voice = el.dataset.reply === "voice" ? el.checked : on("voice");
+      if (!text && !voice) {
+        renderReplyModes();
+        showSaveNote("the bot needs text or speech replies on - use Start/Stop to silence it");
+        return;
+      }
+      config.voice.reply_with = text && voice ? "all" : voice ? "voice" : "text";
+      renderReplyModes();
       scheduleSave();
     });
   }
@@ -465,58 +366,27 @@ function pushEvent(event) {
       `reply ${data.delivered ? "" : "failed"}`,
       `${data.latency_ms}ms · ${escapeHtml(data.reason)}`,
     );
-  } else if (event.kind === "strategy") {
-    line(
-      `<span class="who">strat →</span> ${escapeHtml(data.text)}`,
-      `reply ${data.delivered ? "" : "failed"}`,
-      escapeHtml(
-        [data.map, data.side, data.strategy].filter(Boolean).join(" ") + ` · ${data.reason}`,
-      ),
-    );
-  } else if (event.kind === "command") {
-    const orders = {
-      quiet: `${escapeHtml(data.by)} told the bot to be quiet`,
-      talk: `${escapeHtml(data.by)} told the bot to talk again`,
-      persona: `${escapeHtml(data.by)} made the bot ${escapeHtml(data.to || "")}`,
-      cheaters: `${escapeHtml(data.by)} asked who is cheating`,
-    };
-    line(
-      orders[data.kind] || escapeHtml(data.kind),
-      "gamestate",
-      data.kind === "quiet" ? escapeHtml(`for ${data.for}s`) : "",
-    );
-  } else if (event.kind === "cheat_check") {
-    line(
-      `<span class="who">cheaters →</span> ${escapeHtml(data.lines.join(" / "))}`,
-      `reply ${data.delivered ? "" : "failed"}`,
-      "",
-    );
-  } else if (event.kind === "snitch") {
-    line(
-      `<span class="who">snitch →</span> ${escapeHtml(data.text)}`,
-      `reply ${data.delivered ? "" : "failed"}`,
-      escapeHtml(data.reason),
-    );
   } else if (event.kind === "skipped") {
     line(`skipped ${escapeHtml(data.message.sender)}`, "skipped", escapeHtml(data.reason));
   } else if (event.kind === "note") {
     line(escapeHtml(data.message), "gamestate", "");
   } else if (event.kind === "repeat") {
     line(
-      `too similar, retrying: ${escapeHtml(data.text)}`,
+      `too similar${data.attempt < data.attempts ? ", retrying" : ", not sent"}: ${escapeHtml(data.text)}`,
       "skipped",
       escapeHtml(`echoes "${data.echoed}" · attempt ${data.attempt}/${data.attempts}`),
     );
   } else if (event.kind === "error") {
     line(escapeHtml(data.message), "error");
+  } else if (event.kind === "timing") {
+    line(
+      `timed: ${escapeHtml(data.reply || data.outcome)}`,
+      "gamestate",
+      escapeHtml(`${data.total}s total · slowest ${data.slowest}`),
+    );
+    refreshTimings();
   } else if (event.kind === "identity") {
     line(`your name looks like "${escapeHtml(data.name)}"`, "gamestate", escapeHtml(data.source));
-  } else if (event.kind === "gamestate") {
-    const extra = [data.map_name, data.round_phase].filter(Boolean).join(" · ");
-    $("gamestate-line").textContent =
-      data.state === "unknown" || !data.state
-        ? "game state: unknown (CS2 is not sending game state - check the GSI setup on the Game tab)"
-        : `game state: ${data.state}${data.health != null ? ` (${data.health} hp)` : ""}${extra ? ` - ${extra}` : ""}`;
   }
 }
 
@@ -526,8 +396,6 @@ function renderStatus(status) {
     el.textContent = text;
     el.className = `pill ${cls || ""}`;
   };
-  setPill("pill-state", `you: ${status.local_state}`, status.local_state === "dead" ? "bad" : "good");
-  setPill("pill-gsi", status.gsi_connected ? "gsi: connected" : "gsi: waiting", status.gsi_connected ? "good" : "warn");
   const logText =
     status.log_source === "fallback" ? "log: own log (CS2 log missing)" : status.log_attached ? "log: attached" : "log: detached";
   setPill("pill-log", logText, status.log_attached && status.log_source === "cs2" ? "good" : "warn");
@@ -572,6 +440,59 @@ function connect() {
   ws.onclose = () => setTimeout(connect, 1500);
 }
 
+/* ---------- reply timing ---------- */
+
+let timingShowsLog = false;
+
+async function refreshTimings() {
+  if (timingShowsLog) return;
+  const body = await (await fetch("/api/timings")).json();
+  const reports = body.timings.map((entry) => entry.report).join("\n\n");
+  $("timing-output").textContent = reports ? `${body.summary}\n\n${reports}` : body.summary;
+  $("timing-note").textContent = `log: ${body.log_path}`;
+}
+
+function bindTiming() {
+  $("timing-run").addEventListener("click", async () => {
+    const button = $("timing-run");
+    button.disabled = true;
+    timingShowsLog = false;
+    $("timing-note").textContent = "waiting for the reply…";
+    try {
+      await saveConfig();
+      const response = await fetch("/api/timings/test", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: $("timing-line").value, voice: $("timing-voice").checked }),
+      });
+      const body = await response.json();
+      await refreshTimings();
+      $("timing-note").textContent = response.ok
+        ? `${body.total}s from hearing to done, slowest: ${body.slowest}`
+        : body.detail || `failed (${response.status})`;
+    } catch (err) {
+      $("timing-note").textContent = `failed: ${err}`;
+    } finally {
+      button.disabled = false;
+    }
+  });
+  $("timing-log").addEventListener("click", async () => {
+    const body = await (await fetch("/api/timings/log")).json();
+    timingShowsLog = true;
+    $("timing-output").textContent = body.text || "the log is empty - no replies timed yet";
+    $("timing-note").textContent = body.path;
+  });
+  $("timing-copy").addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText($("timing-output").textContent);
+      $("timing-note").textContent = "copied - paste it to the developer";
+    } catch (err) {
+      $("timing-note").textContent = `could not copy: ${err}`;
+    }
+  });
+  refreshTimings();
+}
+
 /* ---------- actions ---------- */
 
 function bindActions() {
@@ -591,9 +512,9 @@ function bindActions() {
   $("persona-pick").addEventListener("change", () => wearPersona($("persona-pick").value));
 
   $("refresh-models").addEventListener("click", renderModels);
-  fillSpeechModels();
-  $("pull-speech-model").addEventListener("click", async () => {
-    const tag = $("speech-model").value || config.llm.ollama_model;
+  fillModels();
+  $("pull-model").addEventListener("click", async () => {
+    const tag = $("chat-model").value || config.llm.ollama_model;
     $("pull-note").textContent = `installing ${tag}…`;
     const body = await (await fetch("/api/llm/pull", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ model: tag }) })).json();
     $("pull-note").textContent = body.status;
@@ -660,24 +581,6 @@ function bindActions() {
     renderSavedPersonas();
     $("persona-note").textContent = `deleted "${name}"`;
   });
-
-  $("callout-add").addEventListener("click", async () => {
-    const name = $("callout-name").value.trim();
-    if (!name) return;
-    const response = await fetch("/api/callouts", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name }),
-    });
-    if (!response.ok) {
-      $("callout-output").textContent = (await response.json()).detail;
-      return;
-    }
-    $("callout-name").value = "";
-    renderCallouts();
-  });
-
-  $("callout-refresh").addEventListener("click", renderCallouts);
 
   $("voice-test").addEventListener("click", async () => {
     await saveConfig();
@@ -860,32 +763,6 @@ function bindActions() {
     renderVoice();
   });
 
-  $("install-gsi").addEventListener("click", async () => {
-    await saveConfig();
-    const response = await fetch("/api/gsi/install", { method: "POST" });
-    const body = await response.json();
-    $("gsi-note").textContent = response.ok ? `written to ${body.path} — restart CS2` : body.detail;
-  });
-
-  $("gsi-check").addEventListener("click", async () => {
-    const body = await (await fetch("/api/gsi/status")).json();
-    const lines = [
-      body.connected
-        ? `connected — CS2 posted ${body.seconds_since_post}s ago`
-        : "not connected",
-      `endpoint: ${body.endpoint}`,
-      ...body.problems.map((problem) => `• ${problem}`),
-    ];
-    if (body.connected) {
-      lines.push(
-        `map: ${body.map || "—"} (${body.mode || "—"}) · side: ${body.team} · round ${body.round_number} ${body.round_phase}`,
-        `position: ${body.has_position ? "reported" : "not reported"}`,
-      );
-    }
-    lines.push(body.note);
-    $("gsi-result").textContent = lines.join("\n");
-  });
-
   $("name-detect").addEventListener("click", async () => {
     await saveConfig();
     $("name-note").textContent = "asking CS2…";
@@ -896,45 +773,6 @@ function bindActions() {
     $("name-note").textContent = body.asked
       ? `you are ${status.own_name || "still unknown"} (${status.name_source})`
       : body.detail;
-  });
-
-  const showCheats = (body) => {
-    const players = body.players || [];
-    const rows = players.map((p) => {
-      const r = p.report;
-      if (!r) return `${p.name} (${p.steam_id}): not looked up yet`;
-      const parts = r.results.map(
-        (s) => `${s.source}: ${s.has_data ? (s.flagged ? s.reasons.join(", ") : "nothing") : "no data"}` +
-          (s.note ? ` [${s.note}]` : ""),
-      );
-      return `${p.name} (${p.steam_id}): ${r.flagged}/${r.checked} - ${parts.join(" | ")}`;
-    });
-    $("cheat-output").textContent = [
-      `you: ${body.own_steam_id || "unknown (GSI not connected) - skipped by name"}`,
-      `sources on: ${(body.sources || []).join(", ") || "none"}`,
-      `${players.length} other player(s) found`,
-      "",
-      ...rows,
-      "",
-      "will post:",
-      ...(body.lines || []),
-    ].join("\n");
-  };
-
-  $("cheat-check").addEventListener("click", async () => {
-    await saveConfig();
-    $("cheat-note").textContent = "asking CS2 who is playing…";
-    const body = await (await fetch("/api/cheats/check", { method: "POST" })).json();
-    $("cheat-note").textContent = body.detail || body.status || "";
-    showCheats(body);
-  });
-
-  $("cheat-post").addEventListener("click", async () => {
-    await saveConfig();
-    $("cheat-note").textContent = "posting…";
-    const body = await (await fetch("/api/cheats/post", { method: "POST" })).json();
-    $("cheat-note").textContent = body.posted ? `posted ${body.lines.length} line(s)` : body.detail;
-    showCheats(await (await fetch("/api/cheats")).json());
   });
 
   $("output-test").addEventListener("click", async () => {
@@ -1014,7 +852,7 @@ function bindActions() {
     const response = await fetch("/api/simulate", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ line: $("sim-line").value, local_state: $("sim-state").value }),
+      body: JSON.stringify({ line: $("sim-line").value }),
     });
     const body = await response.json();
     if (!response.ok) {
@@ -1049,16 +887,6 @@ async function renderLog() {
   $("log-output").textContent = body.lines
     .map(({ line, chat }) => `${chat ? "chat  " : "      "}${line}`)
     .join("\n");
-}
-
-function renderModelOptions() {
-  $("chat-answers").style.display = config.llm.chat_enabled ? "" : "none";
-  $("speech-answers").style.display = config.llm.speech_enabled ? "" : "none";
-}
-
-function renderOrderOptions() {
-  for (const id of ["obey-options", "obey-options-speech"])
-    $(id).style.display = config.strategy.obey_commands ? "" : "none";
 }
 
 function renderEngineInstall(engine, status) {
@@ -1217,28 +1045,13 @@ async function renderVoice() {
   $("voice-status").textContent = lines.join("\n");
 }
 
-async function renderCallouts() {
-  const body = await (await fetch("/api/callouts")).json();
-  const head = body.map
-    ? `${body.map}${body.callout ? ` - you are at ${body.callout}` : ""}`
-    : "no map yet (is GSI connected?)";
-  const where = body.position
-    ? `position ${body.position.x.toFixed(0)}, ${body.position.y.toFixed(0)}, ${body.position.z.toFixed(0)}`
-    : "CS2 is not reporting a position";
-  const recorded = body.callouts.length
-    ? body.callouts.map((c) => `  ${c.name} (${c.x.toFixed(0)}, ${c.y.toFixed(0)}, ${c.z.toFixed(0)})`)
-    : ["  nothing recorded for this map yet"];
-  $("callout-output").textContent = [head, where, "recorded:"].concat(recorded).join("\n");
-}
-
 const VERDICT_CLASS = { fits: "fits", tight: "tight", "cpu only": "cpu", "too big": "no", unknown: "no" };
 
-async function fillSpeechModels() {
+async function fillModels() {
   const body = await (await fetch("/api/catalog")).json();
-  fillSpeechModelOptions(body.models);
+  $("chat-model").innerHTML = optionsFor(body.models);
+  keepChosen($("chat-model"), config.llm.ollama_model);
 }
-
-const TIERS = [["best", "Best"], ["better", "Better"], ["good", "Good"]];
 
 function optionsFor(models) {
   return models.map((m) => `<option value="${escapeHtml(m.ollama)}">${escapeHtml(m.label)}</option>`).join("");
@@ -1249,16 +1062,6 @@ function keepChosen(select, chosen) {
     select.insertAdjacentHTML("beforeend", `<option value="${escapeHtml(chosen)}">${escapeHtml(chosen)}</option>`);
   }
   select.value = chosen;
-}
-
-function fillSpeechModelOptions(models) {
-  const groups = TIERS.filter(([tier]) => models.some((m) => m.speech_tier === tier))
-    .map(([tier, name]) => `<optgroup label="${name}">${optionsFor(models.filter((m) => m.speech_tier === tier))}</optgroup>`)
-    .join("");
-  $("speech-model").innerHTML = `<option value="">Same as the chat model</option>` + groups;
-  keepChosen($("speech-model"), config.llm.speech_ollama_model);
-  $("chat-model").innerHTML = optionsFor(models);
-  keepChosen($("chat-model"), config.llm.ollama_model);
 }
 
 const UPDATE_POLL_MS = 4 * 60 * 60 * 1000;
@@ -1296,7 +1099,8 @@ async function renderModels() {
     : "no GPU memory reported - the model would run on the CPU";
   const ram = hw.ram_gb ? `${hw.ram_gb}GB system RAM` : "system RAM unknown";
   $("hardware-note").textContent = `${card}\n${ram}`;
-  fillSpeechModelOptions(body.models);
+  $("chat-model").innerHTML = optionsFor(body.models);
+  keepChosen($("chat-model"), config.llm.ollama_model);
   $("model-picks").innerHTML = body.models
     .map((model) => {
       const tag = model.key === body.recommended ? " · best fit here" : "";
@@ -1387,6 +1191,7 @@ async function init() {
   bindInputs();
   bindTabs();
   bindActions();
+  bindTiming();
   connect();
 }
 
