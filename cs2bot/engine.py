@@ -631,10 +631,14 @@ class Engine:
         )
         return spoken or text
 
-    async def speak(self, text: str) -> tuple[bool, str]:
+    def _spoken_form(self, text: str) -> str:
+        """What the voice actually says: cut to the spoken length limits."""
         text = first_sentences(text, self.config.speech_max_sentences) or text
         text = first_words(text, self.config.speech_max_words) or text
-        text = for_speech(strip_special_tokens(text))
+        return for_speech(strip_special_tokens(text))
+
+    async def speak(self, text: str) -> tuple[bool, str]:
+        text = self._spoken_form(text)
         spoken, detail = await self.speaker.say(text)
         self.log_note(f"said: {text}" if spoken else f"could not say: {detail}")
         self.bus.publish("spoken" if spoken else "error", {"text": text, "detail": detail})
@@ -901,7 +905,7 @@ class Engine:
             raw = await self.backend.generate(turns, params)
             self._note_model_call()
             text = humanize(raw, max_chars=config.persona.max_reply_chars, name=self.own_name)
-            echoed = is_repetitive(text, self.recent_replies, REPEAT_SIMILARITY) if attempts > 1 else None
+            echoed = self._echoes(text, spoken) if attempts > 1 else None
             if echoed is None:
                 return text
             self.bus.publish(
@@ -910,6 +914,14 @@ class Engine:
             )
         self.last_generation_repeated = True
         return ""
+
+    def _echoes(self, text: str, spoken: bool) -> str | None:
+        """The recent reply `text` repeats; spoken lines are compared as cut for the voice."""
+        if not spoken:
+            return is_repetitive(text, self.recent_replies, REPEAT_SIMILARITY)
+        said = {self._spoken_form(line): line for line in self.recent_replies}
+        echoed = is_repetitive(self._spoken_form(text), said, REPEAT_SIMILARITY)
+        return None if echoed is None else said[echoed]
 
     def _note_model_call(self) -> None:
         stats = getattr(self.backend, "last_stats", None)

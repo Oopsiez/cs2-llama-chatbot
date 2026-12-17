@@ -558,3 +558,25 @@ async def test_a_spoken_only_reply_is_not_taken_for_our_own_chat(tmp_path, monke
     reply = await engine.handle_message(chat(sender="Gavin", text="what now?"))
     assert reply is not None
     assert not engine.flag_own_echo(chat(sender="Mo", text="rotate b now")).is_self
+
+
+@pytest.mark.asyncio
+async def test_spoken_replies_that_only_differ_after_the_cut_count_as_repeats(tmp_path, monkeypatch):
+    monkeypatch.setenv("CS2BOT_CONFIG", str(tmp_path / "config.json"))
+    engine = build_engine(**{"voice.reply_with": "voice"})
+    engine.config.speech_max_sentences = 1
+    said: list[str] = []
+
+    async def fake_say(text):
+        said.append(text)
+        return True, "spoken"
+
+    monkeypatch.setattr(engine.speaker, "say", fake_say)
+    engine._backend = StubBackend(
+        ["Rotate to b now. Bring the smokes.", "Rotate to b now. Watch the flank.", "Hold mid, I have it."]
+    )
+    team = {"sender": "Gavin", "channel": ChatChannel.TEAM}
+    await engine.handle_message(chat(text="what now?", **team))
+    engine.last_reply_at = 0
+    await engine.handle_message(chat(text="and now?", **team))
+    assert engine._backend.calls == 3 and said[-1].startswith("Hold mid")
