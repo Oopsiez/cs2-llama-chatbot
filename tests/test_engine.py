@@ -591,6 +591,8 @@ def test_the_model_stops_once_the_spoken_or_typed_reply_is_long_enough():
     assert spoken("Push B now, all of us. Smoke the cross first. Then we")
     engine.config.persona.max_reply_chars = 100
     typed = engine._enough(engine.config, spoken=False)
-    assert typed is not None and not typed("x" * 140) and typed("x" * 141)
+    assert typed is not None and not typed("x" * 100) and typed("x" * 101)
+    assert not typed("*laughs and shakes his head at the whole team.* " + "x" * 90)
+    assert not spoken("*laughs.* *Sighs.* Push B now, all of us. Smoke the cross")
     engine.config.persona.max_reply_chars = 0
     assert engine._enough(engine.config, spoken=False) is None

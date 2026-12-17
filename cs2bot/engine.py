@@ -926,6 +926,7 @@ class Engine:
                 return None
 
             def spoken_enough(text: str) -> bool:
+                text = humanize(text, max_chars=0, name=self.own_name)
                 if sentences > 0 and len(sentences_of(text)) > sentences:
                     return True
                 return words > 0 and len(text.split()) > words + 5
@@ -934,8 +935,8 @@ class Engine:
         limit = config.persona.max_reply_chars
         if limit <= 0:
             return None
-        # Some slack: the name prefix or stage direction humanize strips counts toward the length.
-        return lambda text: len(text) > limit + 40
+        # Measured as humanize will leave it: a stage direction or name prefix is stripped.
+        return lambda text: len(humanize(text, max_chars=0, name=self.own_name)) > limit
 
     def _echoes(self, text: str, spoken: bool) -> str | None:
         """The recent reply `text` repeats; spoken lines are compared as cut for the voice."""
