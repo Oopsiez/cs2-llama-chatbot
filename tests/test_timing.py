@@ -109,3 +109,26 @@ def test_web_timings_endpoints(voice, monkeypatch):
         listed = client.get("/api/timings").json()
         assert listed["timings"][0]["probe"] and "1 replies" in listed["summary"]
         assert body["reply"] in client.get("/api/timings/log").json()["text"]
+
+
+def test_the_log_shows_ollama_token_rate_and_gpu_share():
+    timing = ReplyTiming(sender="bob", heard="hi", source="chat", heard_at=1.0)
+    timing.model_calls = [
+        {"load_s": 0.0, "prompt_tokens": 800, "prompt_s": 2.0, "tokens": 40, "eval_s": 8.0},
+        {"load_s": 1.5, "prompt_tokens": 200, "prompt_s": 0.5, "tokens": 20, "eval_s": 2.0},
+    ]
+    timing.gpu_share = 0.4
+    timing.finish("yo", "sent")
+    line = timing.model_line()
+    assert "2 model calls" in line and "read 1000 tokens in 2.5 s" in line
+    assert "wrote 60 tokens at 6 tokens/s" in line and "loading the model 1.5 s" in line
+    assert "40% of the model on the GPU" in line
+    assert line in timing.report()
+
+
+@pytest.mark.asyncio
+async def test_each_model_call_is_noted_on_the_timing():
+    engine = build_engine()
+    engine.backend.last_stats = {"prompt_tokens": 10, "prompt_s": 0.1, "tokens": 5, "eval_s": 0.1}
+    timing = await engine.time_a_reply("hello there")
+    assert len(timing.model_calls) == 1 and timing.to_dict()["model_calls"] == 1

@@ -88,8 +88,6 @@ class BehaviorSettings(BaseModel):
 
     avoid_repeats: bool = True
     repeat_memory: int = 8  # how many of the bot's own lines to remember
-    repeat_similarity: float = 0.75  # 0..1, above this a reply counts as a repeat
-    repeat_retries: int = 2
     reply_probability: float = 1.0
     cooldown_seconds: float = 3.0
     reply_channels: list[ChatChannel] = Field(default_factory=lambda: [ChatChannel.ALL, ChatChannel.TEAM])
@@ -101,7 +99,6 @@ class BehaviorSettings(BaseModel):
     reply_delay: float = 1.0  # seconds to wait before answering
     max_reply_age: float = 20.0  # chat older than this when its turn comes is not answered; 0 = no limit
     humanized_typing: bool = False  # ignore reply_delay, take as long as typing it would
-    typing_simulation: bool = True
     typing_delay_per_char: float = 0.02
 
 

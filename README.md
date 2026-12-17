@@ -183,7 +183,9 @@ It also installs a small **update agent** (TCP 11435, private network only). On 
 
 Every reply the bot makes is timed from the moment it heard the line, step by step: waiting in the
 queue, the model, the speech rewording, the reply delay, typing, speaking, and when the reply showed
-up back in chat. Each one is added as a line to `reply_timing.log`, which sits in the same folder as
+up back in chat. A second line gives Ollama's own numbers: how many tokens it read and wrote, its
+token rate, and how much of the model sat on the GPU (under 100% means part of it runs on the
+CPU, which is the usual reason a reply takes ten seconds instead of one). Each one is added as a line to `reply_timing.log`, which sits in the same folder as
 `config.json`. Play a match, then on the **Test** tab click **Show log file**, then **Copy**, and paste it to
 the developer. **Send a test line** sends one made-up line along the same path. It really types and
 speaks in game.

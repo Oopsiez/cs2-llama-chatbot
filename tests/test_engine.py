@@ -187,23 +187,13 @@ class StubBackend:
 
 
 @pytest.mark.asyncio
-async def test_repeated_reply_is_regenerated():
-    engine = build_engine()
-    engine._backend = StubBackend(["rotate b now", "rotate b now!", "save for next round"])
-    first = await engine.handle_message(chat())
-    second = await engine.handle_message(chat(text="and now"))
-    assert first is not None and second is not None
-    assert first.text == "rotate b now"
-    assert second.text == "save for next round"
-
-
-@pytest.mark.asyncio
-async def test_bot_stays_quiet_when_every_retry_repeats():
+async def test_a_reply_is_one_model_call_even_when_it_repeats():
     engine = build_engine()
     engine._backend = StubBackend(["rotate b now"])
-    assert await engine.handle_message(chat()) is not None
-    assert await engine.handle_message(chat(text="and now")) is None
-    assert engine.recent_replies == ["rotate b now"]
+    await engine.handle_message(chat())
+    second = await engine.handle_message(chat(text="and now"))
+    assert second is not None and second.text == "rotate b now"
+    assert engine._backend.calls == 2
 
 
 @pytest.mark.asyncio
@@ -450,7 +440,7 @@ async def test_typed_reply_is_reworded_and_capped_before_it_is_spoken():
 async def test_spoken_token_budget_fits_the_word_cap():
     engine = build_engine()
     engine.config.generation.max_tokens = 20
-    assert engine._speech_params(engine._sampling_params()).max_tokens == 96
+    assert engine._speech_params(engine._sampling_params()).max_tokens == 48
     engine.config.speech_max_words = 10
     assert engine._speech_params(engine._sampling_params()).max_tokens == 36
 

@@ -34,14 +34,11 @@ const BINDINGS = {
 
   "avoid-repeats": ["behavior.avoid_repeats", "bool"],
   "repeat-memory": ["behavior.repeat_memory", "int"],
-  "repeat-similarity": ["behavior.repeat_similarity", "float"],
-  "repeat-retries": ["behavior.repeat_retries", "int"],
   reply_probability: ["behavior.reply_probability", "float"],
   cooldown: ["behavior.cooldown_seconds", "float"],
   history_turns: ["behavior.history_turns", "int"],
   trigger_words: ["behavior.trigger_words", "list"],
   ignore_players: ["behavior.ignore_players", "list"],
-  "typing-sim": ["behavior.typing_simulation", "bool"],
   "typing-speed": ["behavior.typing_delay_per_char", "float"],
   "reply-delay": ["behavior.reply_delay", "float"],
   "humanized-typing": ["behavior.humanized_typing", "bool"],
@@ -373,12 +370,6 @@ function pushEvent(event) {
     line(`skipped ${escapeHtml(data.message.sender)}`, "skipped", escapeHtml(data.reason));
   } else if (event.kind === "note") {
     line(escapeHtml(data.message), "gamestate", "");
-  } else if (event.kind === "repeat") {
-    line(
-      `too similar, retrying: ${escapeHtml(data.text)}`,
-      "skipped",
-      escapeHtml(`echoes "${data.echoed}" · attempt ${data.attempt}/${data.attempts}`),
-    );
   } else if (event.kind === "error") {
     line(escapeHtml(data.message), "error");
   } else if (event.kind === "timing") {

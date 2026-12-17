@@ -24,9 +24,6 @@ def build_sender(config: AppConfig) -> ChatSender:
             char_limit=config.game.chat_char_limit,
             send_delay=config.game.chat_send_delay,
             require_focus=config.game.require_focus,
-            typing_delay_per_char=(
-                config.behavior.typing_delay_per_char if config.behavior.typing_simulation else 0.0
-            ),
         )
     return DryRunSender()
 

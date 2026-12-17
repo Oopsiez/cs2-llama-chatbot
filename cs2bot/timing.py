@@ -33,6 +33,8 @@ class ReplyTiming:
     typed_text: str = ""
     seen_after: float | None = None
     finished_at: float = 0.0
+    model_calls: list[dict[str, float]] = field(default_factory=list)
+    gpu_share: float | None = None
     done: asyncio.Event = field(default_factory=asyncio.Event, repr=False)
     _lap_at: float = field(default_factory=time.perf_counter, repr=False)
 
@@ -96,7 +98,27 @@ class ReplyTiming:
         elif self.typed_at:
             parts.append("not seen in console.log yet")
         slowest = f"  slowest: {self.slowest}" if self.slowest else ""
-        return f"{head}\n  {' | '.join(parts)}{slowest}"
+        model = f"\n  {self.model_line()}" if self.model_calls else ""
+        return f"{head}\n  {' | '.join(parts)}{slowest}{model}"
+
+    def model_line(self) -> str:
+        """Ollama's own numbers: a slow token rate means the model is not (all) on the GPU."""
+
+        def total(key: str) -> float:
+            return sum(call.get(key, 0.0) for call in self.model_calls)
+
+        calls = len(self.model_calls)
+        parts = [f"{calls} model call{'s' if calls > 1 else ''}"]
+        parts.append(f"read {total('prompt_tokens'):.0f} tokens in {total('prompt_s'):.1f} s")
+        wrote = f"wrote {total('tokens'):.0f} tokens"
+        if total("eval_s") > 0:
+            wrote += f" at {total('tokens') / total('eval_s'):.0f} tokens/s"
+        parts.append(wrote)
+        if total("load_s") >= 0.5:
+            parts.append(f"loading the model {total('load_s'):.1f} s")
+        if self.gpu_share is not None:
+            parts.append(f"{self.gpu_share:.0%} of the model on the GPU")
+        return "ollama: " + ", ".join(parts)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -111,6 +133,8 @@ class ReplyTiming:
             "total": round(self.total, 2),
             "seen_after": None if self.seen_after is None else round(self.seen_after, 2),
             "slowest": self.slowest,
+            "model_calls": len(self.model_calls),
+            "gpu_share": self.gpu_share,
             "report": self.report(),
         }
 

@@ -15,6 +15,7 @@ from . import RELEASE, __version__
 from .config import AppConfig, chat_log_path, config_path, fallback_log_path, load_config, save_config
 from .echo import EchoGuard, echo_key
 from .events import EventBus
+from .gpu import loaded_models
 from .humanize import first_sentences, first_words, for_speech, humanize
 from .identity import addressed_to, detect_name_from_line
 from .llm import LLMBackend, LLMError, OllamaBackend, SamplingParams, build_backend
@@ -22,7 +23,6 @@ from .llm.base import strip_special_tokens
 from .llm.catalog import known_on_server
 from .logtail import LogTailer
 from .models import BotReply, ChatChannel, ChatMessage, MessageSource
-from .novelty import is_repetitive
 from .output import ChatSender, build_sender
 from .parser import parse_chat_line
 from .persona import build_spoken_rewrite_turns, build_turns
@@ -85,7 +85,6 @@ class Engine:
         self._reply_worker: asyncio.Task[None] | None = None
         self._replying = False
         self.lines_seen = 0
-        self.last_generation_repeated = False
         self.last_error: str = ""
         self.llm_status: str = "not checked"
         self._backend: LLMBackend | None = None
@@ -458,12 +457,31 @@ class Engine:
             reply = await self.handle_message(message, superseded=superseded)
         finally:
             self._timing = None
+            if timing.model_calls:
+                timing.gpu_share = await self._gpu_share()
             if reply is not None:
                 timing.finish(reply.text, "sent" if reply.delivered else f"not sent: {reply.reason}")
             else:
                 timing.finish("", self._skip_reason or "no reply")
             if timing.attempted or timing.probe:
                 self._record_timing(timing)
+
+    async def _gpu_share(self) -> float | None:
+        """How much of the chat model Ollama has on the card right now: below 1.0 it runs partly
+        on the CPU, which is what makes a reply take ten seconds instead of one."""
+        llm = self.config.llm
+        if llm.backend != "ollama":
+            return None
+        try:
+            models = await asyncio.wait_for(
+                loaded_models(llm.ollama_url, llm.ollama_api_key, llm.ollama_verify_tls), 2.0
+            )
+        except asyncio.TimeoutError:
+            return None
+        for model in models:
+            if model.name == llm.ollama_model and model.size_gb:
+                return min(1.0, model.vram_gb / model.size_gb)
+        return None
 
     def _record_timing(self, timing: ReplyTiming) -> None:
         self.timings.append(timing)
@@ -572,7 +590,7 @@ class Engine:
         """Sampling for a spoken line: looser than typed chat (or it reads like prose), with a token
         budget that fits the spoken length rather than the typed one, so it is not cut mid-thought."""
         words = self.config.speech_max_words
-        budget = words * 2 + 16 if words > 0 else 96
+        budget = words * 2 + 16 if words > 0 else 48
         return replace(
             params,
             temperature=max(params.temperature, 1.0),
@@ -589,6 +607,7 @@ class Engine:
             raw = await self.backend.generate(
                 build_spoken_rewrite_turns(config, text), self._speech_params(self._sampling_params())
             )
+            self._note_model_call()
         except LLMError as exc:
             self.log_note(f"could not reword for speech: {exc}")
             return text
@@ -819,8 +838,7 @@ class Engine:
             return None
 
         if not text:
-            why = "kept repeating itself" if self.last_generation_repeated else "model returned nothing"
-            self._skip(message, why)
+            self._skip(message, "model returned nothing")
             return None
 
         self._remember_reply(text)
@@ -849,40 +867,23 @@ class Engine:
         return message.is_voice or message.channel is ChatChannel.TEAM
 
     async def generate_reply(self, message: ChatMessage, spoken: bool = False) -> str:
-        """Generate a reply, retrying while it echoes something the bot recently said.
+        """Generate a reply in one model call; a second call would double the wait.
 
         `spoken` writes it for the voice, in the speech personality when that is separate.
         """
         config = self.speech_config if spoken else self.config
-        behavior = config.behavior
         turns = build_turns(config, message, self.history[:-1], self.own_name, self.recent_replies)
-        attempts = 1 + (behavior.repeat_retries if behavior.avoid_repeats else 0)
-        self.last_generation_repeated = False
-        text = ""
-        for attempt in range(attempts):
-            params = self._sampling_params()
-            if spoken:
-                params = self._speech_params(params)
-            if attempt:
-                # Nudge it out of the groove it just fell into.
-                params = replace(params, temperature=min(1.6, params.temperature + 0.15 * attempt))
-            raw = await self.backend.generate(turns, params)
-            text = humanize(
-                raw,
-                max_chars=config.persona.max_reply_chars,
-                name=self.own_name,
-            )
-            if not behavior.avoid_repeats or not text:
-                return text
-            echoed = is_repetitive(text, self.recent_replies, behavior.repeat_similarity)
-            if echoed is None:
-                return text
-            self.bus.publish(
-                "repeat",
-                {"text": text, "echoed": echoed, "attempt": attempt + 1, "attempts": attempts},
-            )
-        self.last_generation_repeated = True
-        return ""
+        params = self._sampling_params()
+        if spoken:
+            params = self._speech_params(params)
+        raw = await self.backend.generate(turns, params)
+        self._note_model_call()
+        return humanize(raw, max_chars=config.persona.max_reply_chars, name=self.own_name)
+
+    def _note_model_call(self) -> None:
+        stats = getattr(self.backend, "last_stats", None)
+        if self._timing is not None and stats:
+            self._timing.model_calls.append(dict(stats))
 
     def reply_delay_for(self, text: str) -> float:
         """How long the bot should sit on a reply before it appears in chat."""
