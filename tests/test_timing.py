@@ -4,6 +4,7 @@ import pytest
 
 from cs2bot.engine import timing_log_path
 from cs2bot.llm.base import LLMError
+from cs2bot.llm.mock import MockBackend
 from cs2bot.models import ChatChannel, ChatMessage
 from cs2bot.timing import ReplyTiming, summary
 
@@ -132,3 +133,28 @@ async def test_each_model_call_is_noted_on_the_timing():
     engine.backend.last_stats = {"prompt_tokens": 10, "prompt_s": 0.1, "tokens": 5, "eval_s": 0.1}
     timing = await engine.time_a_reply("hello there")
     assert len(timing.model_calls) == 1 and timing.to_dict()["model_calls"] == 1
+
+
+@pytest.mark.asyncio
+async def test_the_gpu_check_does_not_hold_up_the_next_reply(monkeypatch):
+    engine = build_engine(**{"llm.backend": "ollama"})
+    backend = MockBackend(seed=1)
+    backend.last_stats = {"tokens": 5, "eval_s": 0.1}
+    engine._backend = backend
+    checked = asyncio.Event()
+    release = asyncio.Event()
+
+    async def slow_gpu_share():
+        checked.set()
+        await release.wait()
+        return 1.0
+
+    monkeypatch.setattr(engine, "_gpu_share", slow_gpu_share)
+    message = ChatMessage(raw="raw", sender="bob", text="hi", channel=ChatChannel.ALL)
+    await asyncio.wait_for(engine._answer(message, 0.0, 0.0, superseded=False), 2)
+    await asyncio.wait_for(checked.wait(), 1)
+    assert not engine.timings
+    release.set()
+    await asyncio.sleep(0)
+    await asyncio.sleep(0)
+    assert engine.timings and engine.timings[-1].gpu_share == 1.0

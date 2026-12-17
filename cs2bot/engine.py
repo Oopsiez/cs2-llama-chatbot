@@ -82,6 +82,7 @@ class Engine:
         self._timing: ReplyTiming | None = None
         self._skip_reason = ""
         self._timing_log_started = False
+        self._timing_tasks: set[asyncio.Task[None]] = set()
         self._reply_worker: asyncio.Task[None] | None = None
         self._replying = False
         self.lines_seen = 0
@@ -457,14 +458,25 @@ class Engine:
             reply = await self.handle_message(message, superseded=superseded)
         finally:
             self._timing = None
-            if timing.model_calls:
-                timing.gpu_share = await self._gpu_share()
             if reply is not None:
                 timing.finish(reply.text, "sent" if reply.delivered else f"not sent: {reply.reason}")
             else:
                 timing.finish("", self._skip_reason or "no reply")
-            if timing.attempted or timing.probe:
+            if (
+                (timing.attempted or timing.probe)
+                and timing.model_calls
+                and self.config.llm.backend == "ollama"
+            ):
+                # Off the reply worker: the next message must not wait on Ollama's /api/ps.
+                task = asyncio.create_task(self._record_with_gpu_share(timing), name="cs2bot-timing")
+                self._timing_tasks.add(task)
+                task.add_done_callback(self._timing_tasks.discard)
+            elif timing.attempted or timing.probe:
                 self._record_timing(timing)
+
+    async def _record_with_gpu_share(self, timing: ReplyTiming) -> None:
+        timing.gpu_share = await self._gpu_share()
+        self._record_timing(timing)
 
     async def _gpu_share(self) -> float | None:
         """How much of the chat model Ollama has on the card right now: below 1.0 it runs partly
